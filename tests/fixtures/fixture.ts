@@ -48,7 +48,7 @@ export const announcement = (page: Page) => page.getByRole('status')
 
 const PAGE_BODY = 'page_body'
 
-/** Checkpoint name of the focused element, its raw id if unmapped, or page_body. */
+/** Match actual focus to the declared role/name, not only a DOM ID. */
 export async function focusedCheckpoint(page: Page): Promise<string> {
   const id = await page.evaluate(() => {
     const el = document.activeElement
@@ -56,7 +56,9 @@ export async function focusedCheckpoint(page: Page): Promise<string> {
   })
   if (!id) return PAGE_BODY
   const match = Object.entries(manifest.checkpoints).find(([, cp]) => cp.elementId === id)
-  return match ? match[0] : id
+  if (!match) return 'undeclared'
+  // A focusable element that lost its accessible name is not the expected checkpoint.
+  return await checkpointLocator(page, match[0]).and(page.locator(':focus')).count() === 1 ? match[0] : 'undeclared'
 }
 
 /** Wait briefly for focus to settle on `expected`; return what is focused. */

@@ -10,10 +10,12 @@
 | `no-focus-restore` | cancelling the clear dialog drops focus to the page body | cancel diverges at `clear_button` |
 | `missing-confirmation` | the form hides with no confirmation (false success) | no route reaches `confirmation`, mouse included |
 | `benign-footer` | none; an unrelated footer link is added after the form | same as `repaired` |
+| `cancel-clears-answer` | Keep silently clears the answer despite restoring focus | cancel fails to reach `confirmation` |
+| `unnamed-topic-field` | visible label loses its association with the textbox | role/name checkpoint `topic_field` cannot be verified |
 
 On success the form is replaced by a focusable heading, the `confirmation` checkpoint (`#done`), and a separate polite `status` region (`#announce`) receives the same text. Focus never moves to the status region, and its text is checked separately from focus.
 
-Outcome words here are fixture expectations, not the TK-04 classifier. Checkpoint IDs are a proposal until the TK-01 contract lands.
+Outcome words here are fixture expectations, not the TK-04 classifier. Checkpoint IDs match the merged TK-01 contract. A bounded script blocked on a semantic checkpoint is not a claim that every possible keyboard route is impossible. See [TK-07 comparison and stability evidence](COMPARISON.md) for six independently verified seeded cases, separate axe measurements, and the 30 clean repeat results.
 
 Run the proof in Chromium (needs `npm ci` and `npx playwright install chromium`):
 
@@ -21,7 +23,7 @@ Run the proof in Chromium (needs `npm ci` and `npx playwright install chromium`)
 npm run test:fixtures
 ```
 
-The keyboard specs use only `page.keyboard` and read-only focus checks; `policy.spec.ts` fails if they call click, fill, focus or similar shortcuts. Mouse calls live only in `mouse.spec.ts`, which shows each keyboard defect is keyboard-specific. Traces, screenshots and videos are off. This is a synthetic regression fixture: it does not show WCAG conformance or cover screen readers.
+The keyboard specs use only `page.keyboard` and read-only focus checks; `policy.spec.ts` fails if they call click, fill, focus or similar shortcuts. Mouse calls live only in `mouse.spec.ts`, which proves pointer completion for relevant seeded keyboard/semantic defects and no confirmation for the missing-confirmation case. Cancellation-specific outcomes are separately checked by keyboard. Traces, screenshots and videos are off. This is a synthetic regression fixture: it does not show WCAG conformance or cover screen readers.
 
 ## CI (TK-06 part 1)
 

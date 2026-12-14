@@ -53,7 +53,7 @@ input{width:100%;box-sizing:border-box}
 <footer id="benign-footer" hidden><a id="footer_link" href="#how">Accessibility statement</a></footer>
 </main>
 <script>
-const VARIANTS = ['repaired','skipped-correction','escaped-dialog','no-focus-restore','missing-confirmation','benign-footer']
+const VARIANTS = ['repaired','skipped-correction','escaped-dialog','no-focus-restore','missing-confirmation','benign-footer','cancel-clears-answer','unnamed-topic-field']
 const requested = new URLSearchParams(location.search).get('variant')
 const variant = requested === null ? 'repaired' : VARIANTS.includes(requested) ? requested : 'unknown'
 const $ = id => document.getElementById(id)
@@ -75,6 +75,8 @@ if (variant === 'unknown') {
 }
 $('variant-label').textContent = 'Fixture variant: ' + variant
 if (variant === 'benign-footer') $('benign-footer').hidden = false
+// Seeded semantic defect: visual label remains but is not associated with the textbox.
+if (variant === 'unnamed-topic-field') document.querySelector('label[for=topic]').removeAttribute('for')
 
 function openProblem() {
   if (!fakeModal) { problem.showModal(); return }
@@ -114,6 +116,8 @@ function closeClear(discard) {
   if (discard) { $('topic').value = ''; $('topic').focus(); return }
   // Seeded regression: cancelling drops focus to the page body.
   if (variant === 'no-focus-restore') { document.activeElement.blur(); return }
+  // Seeded business defect: the Keep action restores focus but loses the entered answer.
+  if (variant === 'cancel-clears-answer') $('topic').value = ''
   $('clear').focus()
 }
 $('keep').addEventListener('click', () => closeClear(false))
