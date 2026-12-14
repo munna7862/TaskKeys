@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TaskKeys journey contract v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "start", "timeoutMs", "checkpoints", "steps", "outcome"],
+  "properties": {
+    "version": { "const": "0.1" },
+    "id": { "$ref": "#/$defs/id" },
+    "start": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "path"],
+          "properties": {
+            "kind": { "const": "local-fixture" },
+            "path": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*\\.html$" },
+            "variant": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "url"],
+          "properties": {
+            "kind": { "const": "owned-app" },
+            "url": { "type": "string", "format": "uri", "pattern": "^https?://", "maxLength": 2048 }
+          }
+        }
+      ]
+    },
+    "timeoutMs": { "type": "integer", "minimum": 100, "maximum": 120000 },
+    "checkpoints": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/checkpoint" }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": { "oneOf": [{ "$ref": "#/$defs/press" }, { "$ref": "#/$defs/type" }] }
+    },
+    "outcome": { "$ref": "#/$defs/outcome" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$", "not": { "enum": ["constructor", "prototype", "__proto__"] } },
+    "checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role"],
+      "properties": {
+        "role": { "enum": ["button", "textbox", "dialog", "heading", "status", "alert", "link", "checkbox", "radio", "combobox", "listbox", "option", "tab", "tabpanel", "menuitem", "switch", "spinbutton", "slider", "searchbox"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "assertion": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "checkpoint"],
+          "properties": {
+            "kind": { "enum": ["visible", "hidden"] },
+            "checkpoint": { "$ref": "#/$defs/id" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "checkpoint", "text"],
+          "properties": {
+            "kind": { "const": "visible-text" },
+            "checkpoint": { "$ref": "#/$defs/id" },
+            "text": { "type": "string", "minLength": 1, "maxLength": 512 }
+          }
+        }
+      ]
+    },
+    "press": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "key", "expectFocus", "timeoutMs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "press" },
+        "key": { "enum": ["Tab", "Shift+Tab", "Enter", "Escape", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Backspace", "Delete"] },
+        "expectFocus": { "$ref": "#/$defs/id" },
+        "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 30000 },
+        "assertions": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/assertion" } }
+      }
+    },
+    "type": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "token", "expectFocus", "timeoutMs"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "type" },
+        "token": { "$ref": "#/$defs/id" },
+        "expectFocus": { "$ref": "#/$defs/id" },
+        "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 30000 },
+        "assertions": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/assertion" } }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checkpoint", "text", "timeoutMs"],
+      "properties": {
+        "checkpoint": { "$ref": "#/$defs/id" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 30000 }
+      }
+    }
+  }
+}
