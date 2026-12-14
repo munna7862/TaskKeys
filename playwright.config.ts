@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 // TK-02 fixture proof. Chromium only, local file fixtures, no network.
 // Traces, screenshots and videos stay off so no page content leaves the run.
 export default defineConfig({
-  testDir: 'tests/fixtures',
+  testDir: 'tests',
+  testMatch: ['**/fixtures/*.spec.ts', '**/runner/*.spec.mts'],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
@@ -12,6 +13,7 @@ export default defineConfig({
     ? [['list'], ['github'], ['json', { outputFile: 'ci-out/browser.json' }]]
     : 'list',
   use: {
+    serviceWorkers: 'block',
     trace: 'off',
     screenshot: 'off',
     video: 'off',
