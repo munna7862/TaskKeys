@@ -2,7 +2,7 @@
   "fixture": "fixtures/application-form.html",
   "browser": "chromium",
   "data": "synthetic",
-  "status": "Fixture-local expectations for TK-02. Checkpoint IDs are a proposal until the TK-01 contract is merged; rename here and in tests/fixtures/routes.ts to match it.",
+  "status": "Fixture-local expected outcomes linked to the merged TK-01 journey contract. Checkpoint IDs and accessible names are shared; TK-07 adds two independent seeded regression cases.",
   "checkpoints": {
     "topic_field": {
       "elementId": "topic",
@@ -171,6 +171,52 @@
         },
         "cancel": {
           "outcome": "completed"
+        }
+      },
+      "mouse": {
+        "submit": "completed",
+        "recovery": "completed"
+      }
+    },
+    {
+      "id": "cancel-clears-answer",
+      "seededDefect": "Keeping an answer silently clears the value while correctly restoring focus; a later submit shows the error dialog instead of confirmation.",
+      "keyboard": {
+        "submit": {
+          "outcome": "completed"
+        },
+        "recovery": {
+          "outcome": "completed"
+        },
+        "cancel": {
+          "outcome": "no-confirmation",
+          "firstDivergence": "confirmation",
+          "observed": "correct_button"
+        }
+      },
+      "mouse": {
+        "submit": "completed",
+        "recovery": "completed"
+      }
+    },
+    {
+      "id": "unnamed-topic-field",
+      "seededDefect": "The visible label no longer programmatically names the textbox; a role-and-name checkpoint cannot identify it even though the field can hold focus.",
+      "keyboard": {
+        "submit": {
+          "outcome": "blocked",
+          "firstDivergence": "topic_field",
+          "observed": "undeclared"
+        },
+        "recovery": {
+          "outcome": "blocked",
+          "firstDivergence": "topic_field",
+          "observed": "undeclared"
+        },
+        "cancel": {
+          "outcome": "blocked",
+          "firstDivergence": "topic_field",
+          "observed": "undeclared"
         }
       },
       "mouse": {
