@@ -31,6 +31,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Chromium fixture proof
         run: npm run test:fixtures
+      # Redacted TK-05 report for the three example journeys on the local demo.
+      - name: Local demo report
+        run: npm run ci:demo
       # Counts only; result files stay on the runner and nothing is uploaded.
       - name: Job summary
         if: always()
