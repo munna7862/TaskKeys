@@ -5,10 +5,10 @@
   "description": "Task-level keyboard accessibility checks for Playwright (early-stage, unreleased).",
   "license": "MIT",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
-    "test:unit": "node --test rule.test.mjs contracts/contract.test.mjs",
+    "test:unit": "node --test rule.test.mjs contracts/contract.test.mjs \"tests/unit/**/*.test.ts\"",
     "test:fixtures": "playwright test",
     "test": "npm run test:unit && npm run test:fixtures"
   },
