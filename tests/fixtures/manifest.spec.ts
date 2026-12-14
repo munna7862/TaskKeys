@@ -42,6 +42,8 @@ test('page checkpoints resolve by role and accessible name in Chromium', async (
   for (const name of ['topic_field', 'clear_button', 'submit_button', 'confirmation']) {
     await expect(checkpointLocator(page, name)).toHaveAttribute('id', manifest.checkpoints[name].elementId)
   }
+  await expect(page.getByRole('status')).toHaveAttribute('id', manifest.announcement.elementId)
+  await expect(page.getByRole('status')).toHaveText('')
 })
 
 test('an unknown variant falls back to repaired and says so', async ({ page }) => {

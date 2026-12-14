@@ -31,7 +31,11 @@ input{width:100%;box-sizing:border-box}
 <button id="clear" type="button">Clear answer</button>
 <button id="send" type="submit">Submit</button>
 </form>
-<p id="done" hidden tabindex="-1" role="status">Practice application received.</p>
+<div id="received" hidden>
+<h2 id="done" tabindex="-1">Practice application received.</h2>
+<p>This synthetic answer was not saved or sent.</p>
+</div>
+<p id="announce" role="status"></p>
 </section>
 <a id="background_link" href="#how">How this example works</a>
 <p id="how">A synthetic form for keyboard regression tests. No answer is saved.</p>
@@ -85,7 +89,8 @@ form.addEventListener('submit', event => {
   form.hidden = true
   // Seeded regression: the form disappears but no confirmation is shown.
   if (variant === 'missing-confirmation') return
-  $('done').hidden = false
+  $('received').hidden = false
+  $('announce').textContent = 'Practice application received.'
   $('done').focus()
 })
 

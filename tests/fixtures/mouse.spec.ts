@@ -2,7 +2,7 @@
 // keyboard defect is keyboard-specific (the mouse still finishes) and that
 // missing-confirmation fails for every input method.
 import { test, expect } from '@playwright/test'
-import { checkpointLocator, manifest, openVariant, SYNTHETIC_ANSWER } from './fixture'
+import { announcement, checkpointLocator, manifest, openVariant, SYNTHETIC_ANSWER } from './fixture'
 
 const fieldName = manifest.checkpoints.topic_field.name
 
@@ -14,8 +14,10 @@ for (const variant of manifest.variants) {
       await page.getByRole('button', { name: 'Submit' }).click()
       const status = checkpointLocator(page, 'confirmation')
       await expect(status).toHaveCount(1)
-      if (variant.mouse.submit === 'completed') await expect(status).toBeVisible()
+      const done = variant.mouse.submit === 'completed'
+      if (done) await expect(status).toBeVisible()
       else await expect(status).toBeHidden()
+      await expect(announcement(page)).toHaveText(done ? manifest.announcement.text : '')
     })
 
     test(`recovery -> ${variant.mouse.recovery}`, async ({ page }) => {
@@ -27,8 +29,10 @@ for (const variant of manifest.variants) {
       await page.getByRole('button', { name: 'Submit' }).click()
       const status = checkpointLocator(page, 'confirmation')
       await expect(status).toHaveCount(1)
-      if (variant.mouse.recovery === 'completed') await expect(status).toBeVisible()
+      const done = variant.mouse.recovery === 'completed'
+      if (done) await expect(status).toBeVisible()
       else await expect(status).toBeHidden()
+      await expect(announcement(page)).toHaveText(done ? manifest.announcement.text : '')
     })
   })
 }

@@ -18,6 +18,7 @@ export interface Variant {
 }
 export interface Manifest {
   fixture: string
+  announcement: { elementId: string; role: string; text: string }
   checkpoints: Record<string, Checkpoint>
   routes: Record<RouteId, string>
   variants: Variant[]
@@ -36,16 +37,14 @@ export async function openVariant(page: Page, variant: string) {
   await expect(page.locator('html')).toHaveAttribute('data-variant', variant)
 }
 
-/**
- * Locate a checkpoint by role and accessible name. A status region takes no
- * name from its content, so the confirmation is matched by role plus text.
- */
+/** Locate a checkpoint by role and accessible name (hidden elements included, so absence is checkable). */
 export function checkpointLocator(page: Page, checkpoint: string): Locator {
   const cp = manifest.checkpoints[checkpoint]
-  const role = cp.role as Parameters<Page['getByRole']>[0]
-  if (role === 'status') return page.getByRole('status', { includeHidden: true }).filter({ hasText: cp.name })
-  return page.getByRole(role, { name: cp.name })
+  return page.getByRole(cp.role as Parameters<Page['getByRole']>[0], { name: cp.name, exact: true, includeHidden: true })
 }
+
+/** The polite status announcement, matched by role; it takes no name from its text. */
+export const announcement = (page: Page) => page.getByRole('status')
 
 const PAGE_BODY = 'page_body'
 

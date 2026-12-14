@@ -1,7 +1,7 @@
 // Keyboard routes for TK-02 fixture validation. Fixture-local until the TK-01
 // contract defines the journey format; checkpoint names come from fixtures.json.
 import { expect, type Page } from '@playwright/test'
-import { checkpointLocator, settleFocus, SYNTHETIC_ANSWER, type RouteId } from './fixture'
+import { announcement, checkpointLocator, manifest, settleFocus, SYNTHETIC_ANSWER, type RouteId } from './fixture'
 
 export type Step =
   | { press: string; expect: string }
@@ -59,6 +59,7 @@ export async function runKeyboardRoute(page: Page, route: RouteId): Promise<Rout
     if (step.expect === 'keep_button') await expect(page.getByRole('dialog', { name: 'Clear your answer?' })).toBeVisible()
   }
   await expect(checkpointLocator(page, 'confirmation')).toBeVisible()
+  await expect(announcement(page)).toHaveText(manifest.announcement.text)
   return { completed: true }
 }
 

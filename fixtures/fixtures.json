@@ -41,7 +41,7 @@
     },
     "confirmation": {
       "elementId": "done",
-      "role": "status",
+      "role": "heading",
       "name": "Practice application received."
     }
   },
@@ -178,5 +178,11 @@
         "recovery": "completed"
       }
     }
-  ]
+  ],
+  "announcement": {
+    "elementId": "announce",
+    "role": "status",
+    "text": "Practice application received.",
+    "note": "Polite status region, filled on success and never focused. Checked separately from focus."
+  }
 }

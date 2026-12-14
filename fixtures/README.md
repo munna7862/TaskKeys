@@ -11,7 +11,7 @@
 | `missing-confirmation` | the form hides with no confirmation (false success) | no route reaches `confirmation`, mouse included |
 | `benign-footer` | none; an unrelated footer link is added after the form | same as `repaired` |
 
-A `status` region takes no accessible name from its content, so the `confirmation` checkpoint is matched by role `status` plus its text; every other checkpoint is matched by role and accessible name.
+On success the form is replaced by a focusable heading, the `confirmation` checkpoint (`#done`), and a separate polite `status` region (`#announce`) receives the same text. Focus never moves to the status region, and its text is checked separately from focus.
 
 Outcome words here are fixture expectations, not the TK-04 classifier. Checkpoint IDs are a proposal until the TK-01 contract lands.
 
