@@ -22,5 +22,6 @@ Mark the TaskKeys test as skipped or remove it from the CI job. Nothing else dep
 
 ## Afterwards
 
-- TaskKeys writes no data outside the test run and uploads nothing, so there is nothing to delete elsewhere. If you kept counts in a private copy of the pilot worksheet, delete it on the date you agreed at the start.
+- TaskKeys itself uploads nothing and keeps nothing between runs. Two things may remain under your own policies: the redacted reports printed into your CI logs (kept for your CI's log retention period), and any records the test submissions created in your test app. Clean up both as your test-data rules require.
+- If you kept counts in a private copy of the pilot worksheet, delete it on the date you agreed at the start.
 - Write the short close-out note from [`PILOT.md`](../../PILOT.md): what you expected, what happened, what it cost, and whether to continue, change, contribute upstream or stop.
