@@ -1,7 +1,7 @@
 // TK-02: keyboard proof for every variant and route listed in fixtures.json.
 // Real key events only; expectations come from the manifest, not the page.
 import { test, expect } from '@playwright/test'
-import { manifest, openVariant, settleFocus, SYNTHETIC_ANSWER, type RouteId } from './fixture'
+import { checkpointLocator, manifest, openVariant, settleFocus, SYNTHETIC_ANSWER, type RouteId } from './fixture'
 import { runKeyboardRoute, reachableByTab } from './routes'
 
 const ROUTE_IDS = Object.keys(manifest.routes) as RouteId[]
@@ -20,7 +20,8 @@ for (const variant of manifest.variants) {
         expect(result.completed).toBe(false)
         expect(result.firstDivergence).toBe(expected.firstDivergence)
         expect(result.observed).toBe(expected.observed)
-        const confirmation = page.getByRole('status', { name: manifest.checkpoints.confirmation.name })
+        const confirmation = checkpointLocator(page, 'confirmation')
+        await expect(confirmation).toHaveCount(1)
         await expect(confirmation).toBeHidden()
         if (expected.outcome === 'blocked') {
           // Seeded barrier: the expected control never receives keyboard focus.

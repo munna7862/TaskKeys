@@ -1,7 +1,7 @@
 // Shared fixture helpers for TK-02. Keyboard helpers here use only
 // page.keyboard and read-only focus inspection: no click, fill, focus or
 // DOM changes (see policy.spec.ts).
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -34,6 +34,17 @@ export const SYNTHETIC_ANSWER = 'Space'
 export async function openVariant(page: Page, variant: string) {
   await page.goto(fixtureUrl(variant))
   await expect(page.locator('html')).toHaveAttribute('data-variant', variant)
+}
+
+/**
+ * Locate a checkpoint by role and accessible name. A status region takes no
+ * name from its content, so the confirmation is matched by role plus text.
+ */
+export function checkpointLocator(page: Page, checkpoint: string): Locator {
+  const cp = manifest.checkpoints[checkpoint]
+  const role = cp.role as Parameters<Page['getByRole']>[0]
+  if (role === 'status') return page.getByRole('status', { includeHidden: true }).filter({ hasText: cp.name })
+  return page.getByRole(role, { name: cp.name })
 }
 
 const PAGE_BODY = 'page_body'

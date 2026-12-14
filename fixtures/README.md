@@ -11,6 +11,8 @@
 | `missing-confirmation` | the form hides with no confirmation (false success) | no route reaches `confirmation`, mouse included |
 | `benign-footer` | none; an unrelated footer link is added after the form | same as `repaired` |
 
+A `status` region takes no accessible name from its content, so the `confirmation` checkpoint is matched by role `status` plus its text; every other checkpoint is matched by role and accessible name.
+
 Outcome words here are fixture expectations, not the TK-04 classifier. Checkpoint IDs are a proposal until the TK-01 contract lands.
 
 Run the proof in Chromium (needs `npm ci` and `npx playwright install chromium`):

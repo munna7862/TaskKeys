@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { manifest, openVariant, fixtureUrl, ROOT } from './fixture'
+import { checkpointLocator, manifest, openVariant, fixtureUrl, ROOT } from './fixture'
 
 const html = readFileSync(join(ROOT, manifest.fixture), 'utf8')
 
@@ -39,11 +39,9 @@ test('each broken variant names its defect and a divergence; working variants ha
 
 test('page checkpoints resolve by role and accessible name in Chromium', async ({ page }) => {
   await openVariant(page, 'repaired')
-  for (const name of ['topic_field', 'clear_button', 'submit_button']) {
-    const cp = manifest.checkpoints[name]
-    await expect(page.getByRole(cp.role as 'button', { name: cp.name })).toHaveAttribute('id', cp.elementId)
+  for (const name of ['topic_field', 'clear_button', 'submit_button', 'confirmation']) {
+    await expect(checkpointLocator(page, name)).toHaveAttribute('id', manifest.checkpoints[name].elementId)
   }
-  await expect(page.getByRole('status', { includeHidden: true, name: manifest.checkpoints.confirmation.name })).toHaveAttribute('id', 'done')
 })
 
 test('an unknown variant falls back to repaired and says so', async ({ page }) => {
