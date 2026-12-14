@@ -14,14 +14,20 @@ const passed = (id: string): StepObservation => ({ id, result: 'passed', elapsed
 const allPassed = () => journey.stepIds.map(passed)
 
 function run(overrides: Partial<RunObservation> = {}): RunObservation {
-  return { journeyId: 'recovery', contract: 'valid', setup: 'ok', steps: allPassed(), outcome: 'seen', elapsedMs: 812.4, ...overrides }
+  return {
+    journeyId: 'recovery', runId: 'run_a', comparisonKey: 'recovery:repaired:v0.1:chromium',
+    contract: 'valid', setup: 'ok', steps: allPassed(), outcome: 'seen', elapsedMs: 812.4, ...overrides,
+  }
 }
 
-function divergedAt(index: number, step: Partial<StepObservation>): RunObservation {
+function divergedAt(index: number, step: Partial<StepObservation>, overrides: Partial<RunObservation> = {}): RunObservation {
   const steps = journey.stepIds.slice(0, index).map(passed)
-  steps.push({ id: journey.stepIds[index], result: 'focus_mismatch', elapsedMs: 1500, ...step })
-  return run({ steps, outcome: 'not_reached' })
+  steps.push({ id: journey.stepIds[index], result: 'focus_mismatch', observed: 'no_focus', elapsedMs: 1500, ...step })
+  return run({ steps, outcome: 'not_reached', ...overrides })
 }
+
+/** An independent rerun: same comparison key, a different run ID. */
+const rerun = { runId: 'run_b' }
 
 test('completed needs every declared step and the positive outcome', () => {
   assert.deepEqual(classify(run(), journey), { journeyId: 'recovery', status: 'completed', elapsedMs: 812 })
@@ -76,23 +82,53 @@ test('infrastructure and contract problems are inconclusive with fixed reasons',
 
 test('blocker only when an independent run reproduces the same divergence', () => {
   const first = divergedAt(2, { observed: 'submit_button' })
-  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { observed: 'submit_button' }) }).status, 'blocker')
-  // Different target, different step, a timeout or a completed rerun keep it at review.
-  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { observed: 'no_focus' }) }).status, 'review')
-  assert.equal(classify(first, journey, { reproduction: divergedAt(1, { observed: 'submit_button' }) }).status, 'review')
-  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { result: 'timeout' }) }).status, 'review')
-  assert.equal(classify(first, journey, { reproduction: run() }).status, 'review')
+  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { observed: 'submit_button' }, rerun) }).status, 'blocker')
+  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { observed: 'no_focus' }, rerun) }).status, 'review')
+  assert.equal(classify(first, journey, { reproduction: divergedAt(1, { observed: 'submit_button' }, rerun) }).status, 'review')
+  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { result: 'timeout' }, rerun) }).status, 'review')
+  assert.equal(classify(first, journey, { reproduction: run(rerun) }).status, 'review')
   assert.equal(classify(first, journey, { reproduction: { junk: true } }).status, 'review')
 })
 
-test('a missing outcome reproduced twice is a blocker', () => {
-  assert.equal(classify(run({ outcome: 'missing' }), journey, { reproduction: run({ outcome: 'missing' }) }).status, 'blocker')
+test('no blocker without proof of a separate run under the same conditions', () => {
+  const first = divergedAt(2, { observed: 'submit_button' })
+  const same = (overrides: Partial<RunObservation>) => classify(first, journey, { reproduction: divergedAt(2, { observed: 'submit_button' }, overrides) }).status
+  assert.equal(classify(first, journey, { reproduction: first }).status, 'review', 'the same object')
+  assert.equal(same({}), 'review', 'the same run ID')
+  assert.equal(same({ runId: 'run_b', comparisonKey: 'recovery:repaired:v0.1:firefox' }), 'review', 'different conditions')
+  assert.equal(same({ runId: 'run_b', comparisonKey: undefined }), 'review', 'no comparison key')
+  assert.equal(same({ runId: undefined }), 'review', 'no run ID')
+  const unkeyed = divergedAt(2, { observed: 'submit_button' }, { runId: undefined, comparisonKey: undefined })
+  assert.equal(classify(unkeyed, journey, { reproduction: divergedAt(2, { observed: 'submit_button' }, { runId: 'run_b', comparisonKey: undefined }) }).status, 'review')
+})
+
+test('a redacted target never upgrades to blocker', () => {
+  const first = divergedAt(2, { observed: 'background_link' })
+  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { observed: 'footer_link' }, rerun) }).status, 'review')
+  assert.equal(classify(first, journey, { reproduction: divergedAt(2, { observed: 'background_link' }, rerun) }).status, 'review')
+})
+
+test('a focus mismatch without an observed target is not a verified divergence', () => {
+  const result = classify(divergedAt(2, { observed: undefined }), journey)
+  assert.equal(result.status, 'inconclusive')
+  assert.equal(result.reason, 'invalid_observation')
+})
+
+test('an assertion mismatch may omit the target and still reproduce', () => {
+  const first = divergedAt(3, { result: 'assertion_mismatch', observed: undefined })
+  assert.deepEqual(classify(first, journey), { journeyId: 'recovery', status: 'review', reason: 'assertion_mismatch', step: 'correct_empty', elapsedMs: 812 })
+  assert.equal(classify(first, journey, { reproduction: divergedAt(3, { result: 'assertion_mismatch', observed: undefined }, rerun) }).status, 'blocker')
+})
+
+test('a missing outcome reproduced in an independent run is a blocker', () => {
+  assert.equal(classify(run({ outcome: 'missing' }), journey, { reproduction: run({ outcome: 'missing', ...rerun }) }).status, 'blocker')
+  assert.equal(classify(run({ outcome: 'missing' }), journey, { reproduction: run({ outcome: 'missing' }) }).status, 'review')
 })
 
 test('reproduction never upgrades a completed or inconclusive run', () => {
-  assert.equal(classify(run(), journey, { reproduction: run({ outcome: 'missing' }) }).status, 'completed')
+  assert.equal(classify(run(), journey, { reproduction: run({ outcome: 'missing', ...rerun }) }).status, 'completed')
   const timedOut = divergedAt(1, { result: 'timeout' })
-  assert.equal(classify(timedOut, journey, { reproduction: timedOut }).status, 'inconclusive')
+  assert.equal(classify(timedOut, journey, { reproduction: { ...timedOut, ...rerun } }).status, 'inconclusive')
 })
 
 test('malformed observations are inconclusive, never completed', () => {
@@ -110,6 +146,9 @@ test('malformed observations are inconclusive, never completed', () => {
     { ...run(), contract: 'probably' },
     divergedAt(2, { result: 'clicked' as StepObservation['result'] }),
     { ...divergedAt(2, {}), outcome: 'seen' }, // a divergence cannot also complete
+    run({ runId: 'has spaces' }),
+    run({ comparisonKey: 42 as unknown as string }),
+    run({ runId: 'x'.repeat(129) }),
   ]
   for (const observation of bad) {
     const result = classify(observation, journey)
@@ -124,16 +163,25 @@ test('an invalid declared journey is inconclusive', () => {
     { ...journey, stepIds: [] },
     { ...journey, stepIds: ['a', 'a'] },
     { ...journey, checkpointIds: ['ok', '<script>'] },
+    { ...journey, checkpointIds: ['topic_field', 'topic_field'] },
+    { ...journey, checkpointIds: ['no_focus'] },
+    { ...journey, checkpointIds: ['undeclared'] },
+    { ...journey, id: 'unknown_journey' },
+    { ...journey, id: 'constructor' },
+    { ...journey, stepIds: ['prototype'] },
+    { ...journey, checkpointIds: ['__proto__'] },
   ]) {
     assert.deepEqual(classify(run(), declared), { journeyId: 'unknown_journey', status: 'inconclusive', reason: 'invalid_contract', elapsedMs: 0 })
   }
 })
 
 test('undeclared or unsafe targets collapse to a fixed code', () => {
-  for (const observed of ['background_link', 'Submit', '<b>x</b>', undefined, 42]) {
-    const result = classify(divergedAt(2, { observed: observed as string }), journey)
+  for (const observed of ['background_link', 'Submit', '<b>x</b>', '']) {
+    const result = classify(divergedAt(2, { observed }), journey)
+    assert.equal(result.status, 'review')
     assert.equal(result.observed, 'undeclared')
   }
+  assert.equal(classify(divergedAt(2, { observed: 42 as unknown as string }), journey).reason, 'invalid_observation')
   assert.equal(classify(divergedAt(2, { observed: 'no_focus' }), journey).observed, 'no_focus')
 })
 
@@ -147,7 +195,7 @@ test('planted secrets in any field never reach the result (TK-QA-06 at classifie
     { ...run(), outcome: 'missing', error: new Error(secret).stack },
   ]
   for (const observation of probes) {
-    for (const reproduction of [undefined, observation]) {
+    for (const reproduction of [undefined, observation, { ...(observation as object), runId: 'run_b' }]) {
       const out = JSON.stringify(classify(observation, journey, { reproduction }))
       assert.ok(!out.includes(secret), out)
       assert.ok(!out.includes('tk_planted'), out)
@@ -157,7 +205,11 @@ test('planted secrets in any field never reach the result (TK-QA-06 at classifie
 
 test('results contain only allowlisted keys', () => {
   const allowed = new Set(['journeyId', 'status', 'reason', 'step', 'observed', 'elapsedMs'])
-  for (const observation of [run(), divergedAt(2, { observed: 'submit_button' }), run({ outcome: 'missing' }), { garbage: 1 }]) {
-    for (const key of Object.keys(classify(observation, journey))) assert.ok(allowed.has(key), key)
+  const blocker = classify(run({ outcome: 'missing' }), journey, { reproduction: run({ outcome: 'missing', ...rerun }) })
+  assert.equal(blocker.status, 'blocker')
+  for (const result of [blocker, ...[run(), divergedAt(2, { observed: 'submit_button' }), run({ outcome: 'missing' }), { garbage: 1 }].map(o => classify(o, journey))]) {
+    for (const key of Object.keys(result)) assert.ok(allowed.has(key), key)
+    assert.ok(!JSON.stringify(result).includes('run_'), 'run IDs stay internal')
+    assert.ok(!JSON.stringify(result).includes('chromium'), 'comparison keys stay internal')
   }
 })

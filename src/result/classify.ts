@@ -10,7 +10,7 @@
 // that match the declared journey and fixed codes are copied into a result.
 
 import {
-  FIXED_TARGETS, OUTCOMES, STEP_RESULTS,
+  FIXED_TARGETS, OUTCOMES, RESERVED_IDS, STEP_RESULTS,
   type DeclaredJourney, type JourneyResult, type ReasonCode, type RunObservation, type StepObservation,
 } from './types.ts'
 
@@ -23,7 +23,10 @@ export interface ClassifyOptions {
   reproduction?: unknown
 }
 
-const isSafeId = (value: unknown): value is string => typeof value === 'string' && SAFE_ID.test(value)
+const PROVENANCE = /^[A-Za-z0-9._:-]{1,128}$/
+const isSafeId = (value: unknown): value is string =>
+  typeof value === 'string' && SAFE_ID.test(value) && !(RESERVED_IDS as readonly string[]).includes(value)
+const unique = (values: readonly string[]) => new Set(values).size === values.length
 const isElapsed = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_ELAPSED_MS
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -32,8 +35,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 function validDeclared(declared: DeclaredJourney): boolean {
   if (!isObject(declared) || !isSafeId(declared.id)) return false
   if (!Array.isArray(declared.stepIds) || declared.stepIds.length === 0 || !declared.stepIds.every(isSafeId)) return false
-  if (new Set(declared.stepIds).size !== declared.stepIds.length) return false
-  return Array.isArray(declared.checkpointIds) && declared.checkpointIds.every(isSafeId)
+  if (!unique(declared.stepIds)) return false
+  return Array.isArray(declared.checkpointIds) && declared.checkpointIds.every(isSafeId) && unique(declared.checkpointIds)
 }
 
 function safeTarget(observed: unknown, declared: DeclaredJourney): string {
@@ -50,6 +53,9 @@ function parse(raw: unknown, declared: DeclaredJourney): RunObservation | undefi
   if (!(OUTCOMES as readonly string[]).includes(raw.outcome as string)) return undefined
   if (!isElapsed(raw.elapsedMs) || !Array.isArray(raw.steps)) return undefined
   if (raw.steps.length > declared.stepIds.length) return undefined
+  for (const key of ['runId', 'comparisonKey'] as const) {
+    if (raw[key] !== undefined && (typeof raw[key] !== 'string' || !PROVENANCE.test(raw[key] as string))) return undefined
+  }
   const steps: StepObservation[] = []
   for (let i = 0; i < raw.steps.length; i++) {
     const step = raw.steps[i]
@@ -57,10 +63,14 @@ function parse(raw: unknown, declared: DeclaredJourney): RunObservation | undefi
     if (!(STEP_RESULTS as readonly string[]).includes(step.result as string) || !isElapsed(step.elapsedMs)) return undefined
     // Steps stop at the first result that is not `passed`.
     if (step.result !== 'passed' && i !== raw.steps.length - 1) return undefined
+    // A focus mismatch must say what held focus; without it nothing was verified.
+    if (step.result === 'focus_mismatch' && typeof step.observed !== 'string') return undefined
     steps.push({ id: step.id as string, result: step.result as StepObservation['result'], observed: step.observed as string | undefined, elapsedMs: step.elapsedMs })
   }
   return {
     journeyId: declared.id,
+    runId: raw.runId as string | undefined,
+    comparisonKey: raw.comparisonKey as string | undefined,
     contract: raw.contract as RunObservation['contract'],
     setup: raw.setup as RunObservation['setup'],
     steps,
@@ -97,7 +107,9 @@ function single(raw: unknown, declared: DeclaredJourney): JourneyResult {
     if (run.outcome !== 'not_reached') return inconclusive('invalid_observation')
     const reason = STEP_REASON[last.result]
     if (last.result === 'focus_mismatch' || last.result === 'assertion_mismatch') {
-      return { journeyId: id, status: 'review', reason, step: last.id, observed: safeTarget(last.observed, declared), elapsedMs }
+      const result: JourneyResult = { journeyId: id, status: 'review', reason, step: last.id, elapsedMs }
+      if (last.observed !== undefined) result.observed = safeTarget(last.observed, declared)
+      return result
     }
     return inconclusive(reason, last.id)
   }
@@ -112,17 +124,29 @@ function single(raw: unknown, declared: DeclaredJourney): JourneyResult {
   }
 }
 
+/** Same verified first divergence: step, reason and a target that is not redacted. */
 const sameDivergence = (a: JourneyResult, b: JourneyResult) =>
-  a.status === 'review' && b.status === 'review' && a.reason === b.reason && a.step === b.step && a.observed === b.observed
+  a.status === 'review' && b.status === 'review' && a.reason === b.reason && a.step === b.step &&
+  a.observed === b.observed && a.observed !== 'undeclared'
+
+/** Two distinct runs under the same comparison conditions, as declared by the caller. */
+function independent(first: unknown, second: unknown): boolean {
+  if (first === second || !isObject(first) || !isObject(second)) return false
+  const ids = [first.runId, second.runId, first.comparisonKey, second.comparisonKey]
+  if (!ids.every(v => typeof v === 'string' && PROVENANCE.test(v))) return false
+  return first.runId !== second.runId && first.comparisonKey === second.comparisonKey
+}
 
 /**
- * Classify a run. A `review` becomes a `blocker` only when an independent
- * reproduction shows the same first divergence (step, reason and target).
+ * Classify a run. A `review` becomes a `blocker` only when a reproduction with a
+ * different `runId` and the same `comparisonKey` shows the same first divergence
+ * (step, reason and a declared or `no_focus` target). Provenance is never reported.
  */
 export function classify(observation: unknown, declared: DeclaredJourney, options: ClassifyOptions = {}): JourneyResult {
   if (!validDeclared(declared)) return { journeyId: UNKNOWN_JOURNEY, status: 'inconclusive', reason: 'invalid_contract', elapsedMs: 0 }
   const first = single(observation, declared)
   if (first.status !== 'review' || options.reproduction === undefined) return first
+  if (!independent(observation, options.reproduction)) return first
   const second = single(options.reproduction, declared)
   return sameDivergence(first, second) ? { ...first, status: 'blocker' } : first
 }

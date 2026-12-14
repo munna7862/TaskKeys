@@ -11,6 +11,9 @@ export type OutcomeObservation = (typeof OUTCOMES)[number]
 export const FIXED_TARGETS = ['no_focus', 'undeclared'] as const
 export type FixedTarget = (typeof FIXED_TARGETS)[number]
 
+/** IDs a journey may not declare: fixed codes, the unknown-journey code and prototype names. */
+export const RESERVED_IDS = ['no_focus', 'undeclared', 'unknown_journey', 'constructor', 'prototype', '__proto__'] as const
+
 export interface StepObservation {
   id: string
   result: StepResult
@@ -22,6 +25,14 @@ export interface StepObservation {
 /** What a TK-03 runner reports for one run. Steps stop at the first result that is not `passed`. */
 export interface RunObservation {
   journeyId: string
+  /**
+   * Internal provenance, never reported. A blocker needs two runs with different
+   * `runId`s and the same `comparisonKey`, which the caller derives from the same
+   * journey, fixture variant, contract version, browser and synthetic inputs.
+   * The classifier cannot prove the runs were physically independent.
+   */
+  runId?: string
+  comparisonKey?: string
   contract: 'valid' | 'invalid' | 'missing_token'
   setup: 'ok' | 'timeout' | 'error'
   steps: StepObservation[]
