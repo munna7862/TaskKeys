@@ -1,0 +1,85 @@
+{
+  "version": "0.1",
+  "id": "apply_submit",
+  "start": {
+    "kind": "owned-app",
+    "url": "http://127.0.0.1:4173/apply"
+  },
+  "timeoutMs": 30000,
+  "checkpoints": {
+    "topic_field": {
+      "role": "textbox",
+      "name": "Which topic would you like to study?"
+    },
+    "clear_button": {
+      "role": "button",
+      "name": "Clear answer"
+    },
+    "submit_button": {
+      "role": "button",
+      "name": "Submit"
+    },
+    "error_dialog": {
+      "role": "dialog",
+      "name": "Please enter a topic"
+    },
+    "correct_button": {
+      "role": "button",
+      "name": "Correct answer"
+    },
+    "clear_dialog": {
+      "role": "dialog",
+      "name": "Clear your answer?"
+    },
+    "keep_button": {
+      "role": "button",
+      "name": "Keep my answer"
+    },
+    "confirmation": {
+      "role": "heading",
+      "name": "Practice application received."
+    }
+  },
+  "steps": [
+    {
+      "id": "reach_topic",
+      "kind": "press",
+      "key": "Tab",
+      "expectFocus": "topic_field",
+      "timeoutMs": 1500
+    },
+    {
+      "id": "enter_answer",
+      "kind": "type",
+      "token": "answer",
+      "expectFocus": "topic_field",
+      "timeoutMs": 1500
+    },
+    {
+      "id": "reach_clear",
+      "kind": "press",
+      "key": "Tab",
+      "expectFocus": "clear_button",
+      "timeoutMs": 1500
+    },
+    {
+      "id": "reach_submit",
+      "kind": "press",
+      "key": "Tab",
+      "expectFocus": "submit_button",
+      "timeoutMs": 1500
+    },
+    {
+      "id": "submit_valid",
+      "kind": "press",
+      "key": "Enter",
+      "expectFocus": "confirmation",
+      "timeoutMs": 1500
+    }
+  ],
+  "outcome": {
+    "checkpoint": "confirmation",
+    "text": "Practice application received.",
+    "timeoutMs": 1500
+  }
+}

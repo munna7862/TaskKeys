@@ -1,6 +1,6 @@
 # TaskKeys MVP roadmap
 
-The master plan estimates 48 engineering hours (about six weeks at eight hours/week). AI collaboration may shorten coding time; it cannot replace a willing maintainer and keyboard-user evaluation. All tasks start **planned**; the starter demonstrates an idea, not completion of any row.
+The master plan estimates 48 engineering hours (about six weeks at eight hours/week). AI collaboration may shorten coding time; it cannot replace a willing maintainer and keyboard-user evaluation. See [Status](#status) for where each row stands.
 
 ## Release goal and non-goals
 A small TypeScript library used within Playwright Test, a synthetic fixture, and a local redacted report, with optional separate axe scan. The first version supports a defined single-page Chromium workflow; it does not claim WCAG compliance, screen-reader output validation, arbitrary site crawling, cross-origin frames, or universal focus ordering.
@@ -19,6 +19,23 @@ A small TypeScript library used within Playwright Test, a synthetic fixture, and
 | TK-08 | Pilot-ready package | Clean-install smoke, copyable integration, uninstall/rollback instructions, transparent limitations and readiness checklist; field evidence tracked separately. | Claude + independent Kira review |
 
 Ownership is a proposal until each agent claims its task on the shared coordination issue. Work may be prepared in parallel only for disjoint paths/contracts. No competing merges or edits to another agent's branch. Each milestone can be split into small reviewable PRs; merge one at a time.
+
+## Status
+
+Technical validation only, on the synthetic fixture in headless Chromium. Each row was merged with required GitHub CI green and an independent review by the other agent. Field validation (maintainer, keyboard user, partner pilot) has not started.
+
+| ID | State | PRs | Evidence |
+|---|---|---|---|
+| TK-01 | Technical done | #3 | `contracts/journey.schema.json`, `contracts/contract.test.mjs`; walkthrough not yet agreed with a real maintainer |
+| TK-02 | Technical done | #2 | `fixtures/`, `tests/fixtures/` (paired repaired and broken variants, mouse control) |
+| TK-03 | Technical done | #6 | `src/runner/`, `tests/runner/journey.spec.mts` |
+| TK-04 | Technical done | #4, #8 | `src/result/`, `tests/unit/classify.test.ts`, `tests/outcomes/classified.spec.mts` |
+| TK-05 | Technical done | #7 | `src/report/`, planted-secret tests in `tests/unit/report.test.ts` and `tests/runner/report.spec.mts` |
+| TK-06 | Technical done | #5, #9 | `.github/workflows/fixtures.yml`, `src/ci/`, `scripts/ci-summary.mts`, `scripts/ci-demo-report.mts`, [docs/ci.md](docs/ci.md) |
+| TK-07 | Technical done | #11 | [fixtures/COMPARISON.md](fixtures/COMPARISON.md): 6/6 seeds caught, 30/30 clean runs (measured locally on Node 24; the same comparison suite passes in hosted CI on Node 22) |
+| TK-08 | Technical done | #10 | [docs/pilot/](docs/pilot/INTEGRATION.md), `tests/pilot/`, clean-copy smoke in `tests/unit/pilot-vendor.test.ts` |
+
+The release criteria under "Validation vs real-world impact" below still apply before any blocking job, public package or claim about real users.
 
 ## Technical acceptance details
 
