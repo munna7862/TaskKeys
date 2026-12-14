@@ -3,6 +3,7 @@
 // completed     every declared step passed and the positive outcome was seen
 // review        a verified first divergence (focus, assertion or missing outcome)
 // blocker       the same first divergence reproduced in an independent run
+//               (for an assertion: the same assertion index and checkpoint)
 // inconclusive  anything else: bad contract or token, setup or step timeout,
 //               ambiguous target, browser error, navigation, malformed input
 //
@@ -49,7 +50,9 @@ function safeTarget(observed: unknown, declared: DeclaredJourney): string {
 function parse(raw: unknown, declared: DeclaredJourney): RunObservation | undefined {
   if (!isObject(raw) || raw.journeyId !== declared.id) return undefined
   if (!['valid', 'invalid', 'missing_token'].includes(raw.contract as string)) return undefined
-  if (!['ok', 'timeout', 'error'].includes(raw.setup as string)) return undefined
+  if (!['ok', 'timeout', 'error', 'not_started'].includes(raw.setup as string)) return undefined
+  // A run starts only from a valid contract with every token resolved.
+  if ((raw.contract === 'valid') === (raw.setup === 'not_started')) return undefined
   if (!(OUTCOMES as readonly string[]).includes(raw.outcome as string)) return undefined
   if (!isElapsed(raw.elapsedMs) || !Array.isArray(raw.steps)) return undefined
   if (raw.steps.length > declared.stepIds.length) return undefined
@@ -65,7 +68,13 @@ function parse(raw: unknown, declared: DeclaredJourney): RunObservation | undefi
     if (step.result !== 'passed' && i !== raw.steps.length - 1) return undefined
     // A focus mismatch must say what held focus; without it nothing was verified.
     if (step.result === 'focus_mismatch' && typeof step.observed !== 'string') return undefined
-    steps.push({ id: step.id as string, result: step.result as StepObservation['result'], observed: step.observed as string | undefined, elapsedMs: step.elapsedMs })
+    // Assertion detail is optional, but must be well formed when present.
+    if (step.assertionIndex !== undefined && !(step.result === 'assertion_mismatch' && Number.isInteger(step.assertionIndex) && (step.assertionIndex as number) >= 1 && (step.assertionIndex as number) <= 8)) return undefined
+    if (step.expected !== undefined && !(step.result === 'assertion_mismatch' && declared.checkpointIds.includes(step.expected as string))) return undefined
+    steps.push({
+      id: step.id as string, result: step.result as StepObservation['result'], observed: step.observed as string | undefined,
+      assertionIndex: step.assertionIndex as number | undefined, expected: step.expected as string | undefined, elapsedMs: step.elapsedMs,
+    })
   }
   return {
     journeyId: declared.id,
@@ -129,6 +138,14 @@ const sameDivergence = (a: JourneyResult, b: JourneyResult) =>
   a.status === 'review' && b.status === 'review' && a.reason === b.reason && a.step === b.step &&
   a.observed === b.observed && a.observed !== 'undeclared'
 
+/** Both runs name the same failed assertion (index and declared checkpoint). */
+function sameAssertion(a: unknown, b: unknown, declared: DeclaredJourney): boolean {
+  const lastA = parse(a, declared)?.steps.at(-1)
+  const lastB = parse(b, declared)?.steps.at(-1)
+  if (!lastA || !lastB || lastA.assertionIndex === undefined || lastA.expected === undefined) return false
+  return lastA.assertionIndex === lastB.assertionIndex && lastA.expected === lastB.expected
+}
+
 /** Two distinct runs under the same comparison conditions, as declared by the caller. */
 function independent(first: unknown, second: unknown): boolean {
   if (first === second || !isObject(first) || !isObject(second)) return false
@@ -148,5 +165,7 @@ export function classify(observation: unknown, declared: DeclaredJourney, option
   if (first.status !== 'review' || options.reproduction === undefined) return first
   if (!independent(observation, options.reproduction)) return first
   const second = single(options.reproduction, declared)
-  return sameDivergence(first, second) ? { ...first, status: 'blocker' } : first
+  if (!sameDivergence(first, second)) return first
+  if (first.reason === 'assertion_mismatch' && !sameAssertion(observation, options.reproduction, declared)) return first
+  return { ...first, status: 'blocker' }
 }

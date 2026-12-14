@@ -65,8 +65,8 @@ test('a step timeout without a verified mismatch is inconclusive', () => {
 
 test('infrastructure and contract problems are inconclusive with fixed reasons', () => {
   const cases: [RunObservation, string][] = [
-    [run({ contract: 'invalid', steps: [], outcome: 'not_reached' }), 'invalid_contract'],
-    [run({ contract: 'missing_token', steps: [], outcome: 'not_reached' }), 'missing_token'],
+    [run({ contract: 'invalid', setup: 'not_started', steps: [], outcome: 'not_reached' }), 'invalid_contract'],
+    [run({ contract: 'missing_token', setup: 'not_started', steps: [], outcome: 'not_reached' }), 'missing_token'],
     [run({ setup: 'timeout', steps: [], outcome: 'not_reached' }), 'setup_timeout'],
     [run({ setup: 'error', steps: [], outcome: 'not_reached' }), 'browser_error'],
     [divergedAt(0, { result: 'ambiguous' }), 'ambiguous_checkpoint'],
@@ -114,10 +114,31 @@ test('a focus mismatch without an observed target is not a verified divergence',
   assert.equal(result.reason, 'invalid_observation')
 })
 
-test('an assertion mismatch may omit the target and still reproduce', () => {
-  const first = divergedAt(3, { result: 'assertion_mismatch', observed: undefined })
+test('an assertion mismatch reproduces only with the same assertion index and checkpoint', () => {
+  const at = (detail: Partial<StepObservation>, overrides: Partial<RunObservation> = {}) =>
+    divergedAt(3, { result: 'assertion_mismatch', observed: undefined, ...detail }, overrides)
+  const first = at({ assertionIndex: 1, expected: 'correct_button' })
   assert.deepEqual(classify(first, journey), { journeyId: 'recovery', status: 'review', reason: 'assertion_mismatch', step: 'correct_empty', elapsedMs: 812 })
-  assert.equal(classify(first, journey, { reproduction: divergedAt(3, { result: 'assertion_mismatch', observed: undefined }, rerun) }).status, 'blocker')
+  assert.equal(classify(first, journey, { reproduction: at({ assertionIndex: 1, expected: 'correct_button' }, rerun) }).status, 'blocker')
+  assert.equal(classify(first, journey, { reproduction: at({ assertionIndex: 2, expected: 'correct_button' }, rerun) }).status, 'review')
+  assert.equal(classify(first, journey, { reproduction: at({ assertionIndex: 1, expected: 'topic_field' }, rerun) }).status, 'review')
+  assert.equal(classify(first, journey, { reproduction: at({}, rerun) }).status, 'review')
+  // Without assertion detail there is nothing to compare, so it stays at review.
+  assert.equal(classify(at({}), journey, { reproduction: at({}, rerun) }).status, 'review')
+})
+
+test('assertion detail never reaches the result and must be well formed', () => {
+  const out = JSON.stringify(classify(divergedAt(3, { result: 'assertion_mismatch', assertionIndex: 2, expected: 'topic_field' }), journey))
+  assert.ok(!out.includes('assertionIndex') && !out.includes('expected'), out)
+  for (const detail of [{ assertionIndex: 0 }, { assertionIndex: 9 }, { assertionIndex: 1.5 }, { expected: 'background_link' }, { expected: 'no_focus' }]) {
+    assert.equal(classify(divergedAt(3, { result: 'assertion_mismatch', ...detail }), journey).reason, 'invalid_observation', JSON.stringify(detail))
+  }
+  assert.equal(classify(divergedAt(3, { observed: 'topic_field', assertionIndex: 1 }), journey).reason, 'invalid_observation', 'only assertion mismatches carry detail')
+})
+
+test('setup not_started goes with an invalid contract or missing token, and only then', () => {
+  assert.equal(classify(run({ contract: 'invalid', steps: [], outcome: 'not_reached' }), journey).reason, 'invalid_observation')
+  assert.equal(classify(run({ setup: 'not_started' }), journey).reason, 'invalid_observation')
 })
 
 test('a missing outcome reproduced in an independent run is a blocker', () => {

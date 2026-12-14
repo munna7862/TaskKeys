@@ -19,6 +19,9 @@ export interface StepObservation {
   result: StepResult
   /** Declared checkpoint ID or a fixed target code. Anything else is reported as `undeclared`. */
   observed?: string
+  /** Internal, never reported: which assertion of the step failed (1-based) and its declared checkpoint. */
+  assertionIndex?: number
+  expected?: string
   elapsedMs: number
 }
 
@@ -34,7 +37,8 @@ export interface RunObservation {
   runId?: string
   comparisonKey?: string
   contract: 'valid' | 'invalid' | 'missing_token'
-  setup: 'ok' | 'timeout' | 'error'
+  /** `not_started` exactly when the contract was invalid or a token was missing. */
+  setup: 'ok' | 'timeout' | 'error' | 'not_started'
   steps: StepObservation[]
   outcome: OutcomeObservation
   elapsedMs: number
