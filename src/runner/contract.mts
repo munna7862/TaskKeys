@@ -1,0 +1,158 @@
+import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createRequire } from 'node:module'
+import { Ajv2020 } from 'ajv/dist/2020.js'
+import type { FormatsPlugin } from 'ajv-formats'
+const addFormats = createRequire(import.meta.url)('ajv-formats') as FormatsPlugin
+
+export type Checkpoint = { role: string; name?: string }
+export type Assertion =
+  | { kind: 'visible'; checkpoint: string }
+  | { kind: 'hidden'; checkpoint: string }
+  | { kind: 'visible-text'; checkpoint: string; text: string }
+type CommonStep = { id: string; expectFocus: string; timeoutMs: number; assertions?: Assertion[] }
+export type Step = CommonStep & ({ kind: 'press'; key: string } | { kind: 'type'; token: string })
+export type Journey = {
+  version: '0.1'
+  id: string
+  start: { kind: 'local-fixture'; path: string; variant?: string } | { kind: 'owned-app'; url: string }
+  timeoutMs: number
+  checkpoints: Record<string, Checkpoint>
+  steps: Step[]
+  outcome: { checkpoint: string; text: string; timeoutMs: number }
+}
+export type DeclaredJourney = { id: string; stepIds: string[]; checkpointIds: string[] }
+export type PrepareOptions = {
+  rootDir: string
+  tokens: Readonly<Record<string, string>>
+  allowedOrigins?: readonly string[]
+  comparisonKey?: string
+}
+export type PreparedJourney = {
+  journey: Journey
+  declared: DeclaredJourney
+  url: URL
+  origins: ReadonlySet<string>
+  tokenValues: ReadonlyMap<string, string>
+  comparisonKey?: string
+}
+export type PrepareResult =
+  | { ok: true; value: PreparedJourney }
+  | { ok: false; reason: 'invalid_contract' | 'missing_token'; declared?: DeclaredJourney }
+const ajv = new Ajv2020({ strict: true, ownProperties: true })
+addFormats(ajv)
+const schema = JSON.parse(readFileSync(new URL('../../contracts/journey.schema.json', import.meta.url), 'utf8'))
+const validate = ajv.compile<Journey>(schema)
+const INTERNAL_KEY = /^[A-Za-z0-9._:-]{1,128}$/
+const MAX_TOKEN_LENGTH = 4096
+const invalid = (): PrepareResult => ({ ok: false, reason: 'invalid_contract' })
+const missing = (declared: DeclaredJourney): PrepareResult => ({ ok: false, reason: 'missing_token', declared })
+
+// Contract data is JSON, not a class, getter, callback or non-finite JS number.
+// Copy before validating; bound traversal so malformed callers can't force unbounded work.
+function copyJson(input: unknown): unknown {
+  const seen = new Set<object>()
+  let nodes = 0
+  let chars = 0
+  function copy(value: unknown, depth: number): unknown {
+    if (++nodes > 8192 || depth > 16) throw new Error('invalid')
+    if (typeof value === 'string') {
+      chars += value.length
+      if (chars > 256 * 1024) throw new Error('invalid')
+      return value
+    }
+    if (value === null || typeof value === 'boolean') return value
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+    if (typeof value !== 'object' || value === null || seen.has(value)) throw new Error('invalid')
+    seen.add(value)
+    const descriptors = Object.getOwnPropertyDescriptors(value)
+    const keys = Reflect.ownKeys(descriptors)
+    if (keys.some(key => typeof key !== 'string')) throw new Error('invalid')
+    if (Array.isArray(value)) {
+      if (value.length > 128 || keys.length !== value.length + 1) throw new Error('invalid')
+      const result: unknown[] = []
+      for (let i = 0; i < value.length; i++) {
+        const d = Object.getOwnPropertyDescriptor(value, String(i))
+        if (!d || !('value' in d) || !d.enumerable) throw new Error('invalid')
+        result.push(copy(d.value, depth + 1))
+      }
+      seen.delete(value)
+      return result
+    }
+    const proto = Object.getPrototypeOf(value)
+    if (proto !== Object.prototype && proto !== null) throw new Error('invalid')
+    const result: Record<string, unknown> = Object.create(null)
+    for (const key of keys) {
+      if (typeof key !== 'string') throw new Error('invalid')
+      const d = Object.getOwnPropertyDescriptor(value, key)
+      if (!d || !('value' in d) || !d.enumerable || key === '__proto__') throw new Error('invalid')
+      chars += key.length
+      if (chars > 256 * 1024) throw new Error('invalid')
+      result[key] = copy(d.value, depth + 1)
+    }
+    seen.delete(value)
+    return result
+  }
+  return copy(input, 0)
+}
+
+function withinRoot(root: string, file: string): boolean {
+  const rel = relative(root, file)
+  return rel !== '' && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
+}
+function canonicalOrigin(input: string): string | undefined {
+  try {
+    const u = new URL(input)
+    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password || u.pathname !== '/' || u.search || u.hash) return
+    return u.origin
+  } catch { return }
+}
+
+/** Prepare a private, validated snapshot. No browser or local environment-file reads. */
+export function prepareJourney(input: unknown, options: PrepareOptions): PrepareResult {
+  try {
+    const data = copyJson(input)
+    if (!validate(data)) return invalid()
+    const journey = data
+    const stepIds = journey.steps.map(s => s.id)
+    const checkpointIds = Object.keys(journey.checkpoints)
+    const hasCheckpoint = (id: string) => Object.hasOwn(journey.checkpoints, id)
+    if (new Set(stepIds).size !== stepIds.length || !hasCheckpoint(journey.outcome.checkpoint)) return invalid()
+    if (options.comparisonKey !== undefined && !INTERNAL_KEY.test(options.comparisonKey)) return invalid()
+    const declared = { id: journey.id, stepIds, checkpointIds }
+    if (journey.steps.some(step => !hasCheckpoint(step.expectFocus) || (step.assertions ?? []).some(a => !hasCheckpoint(a.checkpoint)))) return invalid()
+    const tokenValues = new Map<string, string>()
+    for (const step of journey.steps) {
+      if (step.kind === 'type' && !tokenValues.has(step.token)) {
+        const d = Object.getOwnPropertyDescriptor(options.tokens, step.token)
+        if (!d || !('value' in d) || typeof d.value !== 'string' || d.value.length > MAX_TOKEN_LENGTH || /[\u0000-\u001f\u007f]/u.test(d.value)) return missing(declared)
+        tokenValues.set(step.token, d.value)
+      }
+    }
+    let url: URL
+    const origins = new Set<string>()
+    if (journey.start.kind === 'local-fixture') {
+      const root = realpathSync(options.rootDir)
+      const path = realpathSync(resolve(root, journey.start.path))
+      if (!statSync(root).isDirectory() || !withinRoot(root, path) || !statSync(path).isFile()) return invalid()
+      // Reject symlinks ending in non-HTML files even when they stay beneath the root.
+      if (!/\.html$/i.test(path)) return invalid()
+      url = pathToFileURL(path)
+      if (journey.start.variant !== undefined) url.searchParams.set('variant', journey.start.variant)
+    } else {
+      url = new URL(journey.start.url)
+      if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) return invalid()
+      for (const candidate of options.allowedOrigins ?? []) {
+        const origin = canonicalOrigin(candidate)
+        if (!origin) return invalid()
+        origins.add(origin)
+      }
+      if (!origins.has(url.origin)) return invalid()
+    }
+    return {
+      ok: true,
+      value: { journey, declared, url, origins, tokenValues, ...(options.comparisonKey === undefined ? {} : { comparisonKey: options.comparisonKey }) },
+    }
+  } catch { return invalid() }
+}

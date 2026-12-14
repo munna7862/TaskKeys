@@ -1,0 +1,288 @@
+import { randomUUID } from 'node:crypto'
+import { performance } from 'node:perf_hooks'
+import type { BrowserContext, Locator, Page, Request, Route } from 'playwright'
+import type { DeclaredJourney, RunObservation, StepObservation } from '../result/types.ts'
+import { prepareJourney, type Assertion, type PreparedJourney, type PrepareOptions } from './contract.mts'
+
+export interface JourneyRun {
+  declared: DeclaredJourney
+  observation: RunObservation
+}
+
+class DeadlineReached extends Error {}
+class NavigationChanged extends Error {}
+const timedOut = (error: unknown) => error instanceof DeadlineReached || (error instanceof Error && error.name === 'TimeoutError')
+const now = () => performance.now()
+const remaining = (deadline: number) => Math.max(0, deadline - now())
+const elapsed = (start: number) => Math.max(0, now() - start)
+const normalText = (text: string) => text.trim().replace(/\s+/gu, ' ')
+const UNKNOWN: DeclaredJourney = { id: 'unknown_journey', stepIds: [], checkpointIds: [] }
+const TICK_MS = 50
+
+async function bounded<T>(work: () => Promise<T>, deadline: number): Promise<T> {
+  const ms = remaining(deadline)
+  if (ms <= 0) throw new DeadlineReached()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const value = await Promise.race([
+      work(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new DeadlineReached()), ms) }),
+    ])
+    if (remaining(deadline) <= 0) throw new DeadlineReached()
+    return value
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+const sameDocument = (a: URL, b: URL) =>
+  a.protocol === b.protocol && a.origin === b.origin && a.pathname === b.pathname && a.search === b.search
+
+function allowedRequest(url: string, prep: PreparedJourney): boolean {
+  try {
+    const request = new URL(url)
+    if (request.protocol === 'file:') return prep.url.protocol === 'file:' && sameDocument(request, prep.url)
+    if (request.protocol === 'http:' || request.protocol === 'https:') return prep.origins.has(request.origin)
+    // No resource network action for these in-document schemes.
+    return request.protocol === 'data:' || request.protocol === 'about:' || request.protocol === 'blob:'
+  } catch { return false }
+}
+
+function locator(page: Page, prep: PreparedJourney, id: string): Locator {
+  const checkpoint = prep.journey.checkpoints[id]
+  return page.getByRole(checkpoint.role as Parameters<Page['getByRole']>[0], checkpoint.name === undefined ? {} : { name: checkpoint.name, exact: true })
+}
+
+type Probe = 'passed' | 'ambiguous' | 'wrong'
+type CheckResult = { result: 'passed' | 'ambiguous' | 'timeout' } | { result: 'focus_mismatch'; observed: string } | { result: 'assertion_mismatch' }
+
+async function observeTarget(page: Page, prep: PreparedJourney, deadline: number): Promise<string> {
+  const noFocus = await bounded(() => page.evaluate(() => {
+    const active = document.activeElement
+    return !document.hasFocus() || !active || active === document.body || active === document.documentElement
+  }), deadline)
+  if (noFocus) return 'no_focus'
+  const focused = page.locator(':focus')
+  const matching: string[] = []
+  for (const id of prep.declared.checkpointIds) {
+    if (await bounded(() => locator(page, prep, id).and(focused).count(), deadline) === 1) matching.push(id)
+    if (matching.length > 1) return 'undeclared'
+  }
+  return matching.length === 1 ? matching[0] : 'undeclared'
+}
+
+async function waitTick(deadline: number): Promise<void> {
+  const ms = Math.min(TICK_MS, remaining(deadline))
+  if (ms > 0) await new Promise<void>(resolve => setTimeout(resolve, ms))
+}
+
+async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadline: number, guard: () => void): Promise<CheckResult> {
+  let last: string | undefined
+  let consecutive = 0
+  while (remaining(deadline) > 0) {
+    guard()
+    try {
+      const target = locator(page, prep, id)
+      const count = await bounded(() => target.count(), deadline)
+      if (count > 1) return { result: 'ambiguous' }
+      if (count === 1 && await bounded(() => target.isVisible(), deadline) &&
+          await bounded(() => target.and(page.locator(':focus')).count(), deadline) === 1) {
+        guard()
+        return { result: 'passed' }
+      }
+      const observed = await observeTarget(page, prep, deadline)
+      if (observed === last) consecutive++
+      else { last = observed; consecutive = 1 }
+      await waitTick(deadline)
+    } catch (error) {
+      if (!timedOut(error)) throw error
+      break
+    }
+  }
+  guard()
+  return last !== undefined && consecutive >= 2
+    ? { result: 'focus_mismatch', observed: last }
+    : { result: 'timeout' }
+}
+
+async function probeAssertion(page: Page, prep: PreparedJourney, assertion: Assertion, deadline: number): Promise<Probe> {
+  const target = locator(page, prep, assertion.checkpoint)
+  const count = await bounded(() => target.count(), deadline)
+  if (count > 1) return 'ambiguous'
+  if (assertion.kind === 'hidden') {
+    return count === 0 || !await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong'
+  }
+  if (count !== 1 || !await bounded(() => target.isVisible(), deadline)) return 'wrong'
+  if (assertion.kind === 'visible') return 'passed'
+  const text = await bounded(() => target.innerText({ timeout: Math.max(1, remaining(deadline)) }), deadline)
+  return normalText(text) === normalText(assertion.text) && await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong'
+}
+
+async function waitForAssertion(page: Page, prep: PreparedJourney, assertion: Assertion, deadline: number, guard: () => void): Promise<CheckResult> {
+  let misses = 0
+  while (remaining(deadline) > 0) {
+    guard()
+    try {
+      const result = await probeAssertion(page, prep, assertion, deadline)
+      guard()
+      if (result === 'passed' || result === 'ambiguous') return { result }
+      misses++
+      await waitTick(deadline)
+    } catch (error) {
+      if (!timedOut(error)) throw error
+      break
+    }
+  }
+  guard()
+  return misses >= 2 ? { result: 'assertion_mismatch' } : { result: 'timeout' }
+}
+
+async function safeCleanup(work: () => Promise<unknown>) {
+  try { await bounded(work, now() + 1000) } catch { /* cleanup must not echo browser errors */ }
+}
+
+/**
+ * Execute a validated single-document journey with a fresh page in a dedicated,
+ * empty context (create it with serviceWorkers: 'block'). The caller owns the
+ * context, this function owns only pages/routes added during the run.
+ * Never logs URLs, selectors, labels, user text or exceptions.
+ */
+export async function runJourney(context: BrowserContext, contract: unknown, options: PrepareOptions): Promise<JourneyRun> {
+  const started = now()
+  const prepared = prepareJourney(contract, options)
+  const runId = randomUUID()
+  if (!prepared.ok) {
+    const declared = prepared.declared ?? UNKNOWN
+    return { declared, observation: {
+      journeyId: declared.id, runId,
+      contract: prepared.reason === 'missing_token' ? 'missing_token' : 'invalid',
+      setup: 'not_started', steps: [], outcome: 'not_reached', elapsedMs: elapsed(started),
+    } }
+  }
+  const prep = prepared.value
+  const deadline = started + prep.journey.timeoutMs
+  const observation: RunObservation = {
+    journeyId: prep.declared.id, runId,
+    ...(prep.comparisonKey === undefined ? {} : { comparisonKey: prep.comparisonKey }),
+    contract: 'valid', setup: 'error', steps: [], outcome: 'not_reached', elapsedMs: 0,
+  }
+  const result = () => {
+    observation.elapsedMs = elapsed(started)
+    return { declared: prep.declared, observation }
+  }
+  // Dedicated context required so our route cannot affect other tests/pages.
+  if (context.pages().length !== 0) return result()
+
+  let page: Page | undefined
+  let blocked = false
+  let navigated = false
+  let initialized = false
+  let registration: Promise<unknown> | undefined
+  let creating: Promise<Page> | undefined
+  const popups: Page[] = []
+  const popup = (newPage: Page) => { popups.push(newPage); navigated = true }
+  const onRoute = async (route: Route) => {
+    try {
+      if (!allowedRequest(route.request().url(), prep)) {
+        blocked = true
+        await route.abort()
+      } else await route.continue()
+    } catch { /* in-flight request may close with its page */ }
+  }
+  // Observe redirects as well as routed initial requests; routing is a test
+  // guard, not an egress firewall (redirects/service workers are platform-dependent).
+  const onRequest = (request: Request) => {
+    if (!allowedRequest(request.url(), prep)) blocked = true
+  }
+  const guard = () => {
+    if (blocked || navigated) throw new NavigationChanged()
+    if (page?.isClosed()) throw new Error('closed')
+    if (initialized && page && !sameDocument(new URL(page.url()), prep.url)) throw new NavigationChanged()
+  }
+  try {
+    registration = context.route('**/*', onRoute)
+    await bounded(() => registration!, deadline)
+    creating = context.newPage()
+    page = await bounded(() => creating!, deadline)
+    const activePage = page
+    context.on('page', popup)
+    context.on('request', onRequest)
+    // v0.1 journeys are single-document interactions, not WebSocket sessions.
+    await bounded(() => activePage.routeWebSocket('**/*', async socket => { blocked = true; try { await socket.close() } catch { /* page may already be closing */ } }), deadline)
+    activePage.on('framenavigated', frame => {
+      if (initialized && frame === activePage.mainFrame()) {
+        try { if (!sameDocument(new URL(frame.url()), prep.url)) navigated = true }
+        catch { navigated = true }
+      }
+    })
+    const response = await bounded(() => activePage.goto(prep.url.href, {
+      waitUntil: 'load', timeout: Math.max(1, remaining(deadline)),
+    }), deadline)
+    if (response && !response.ok()) return result()
+    initialized = true
+    guard()
+    observation.setup = 'ok'
+    for (const step of prep.journey.steps) {
+      const stepStart = now()
+      const stepDeadline = Math.min(deadline, stepStart + step.timeoutMs)
+      let stepObservation: StepObservation
+      try {
+        guard()
+        let check: CheckResult = { result:'passed' }
+        if (step.kind === 'type') {
+          check = await waitForFocus(activePage, prep, step.expectFocus, stepDeadline, guard)
+          if (check.result === 'passed') {
+            // Focus is verified before typing; never force focus.
+            await bounded(() => activePage.keyboard.type(prep.tokenValues.get(step.token)!), stepDeadline)
+          }
+        } else await bounded(() => activePage.keyboard.press(step.key), stepDeadline)
+        guard()
+        if (check.result === 'passed') check = await waitForFocus(activePage, prep, step.expectFocus, stepDeadline, guard)
+        stepObservation = { id: step.id, result: check.result, elapsedMs: 0, ...(check.result === 'focus_mismatch' ? { observed: check.observed } : {}) }
+        if (check.result === 'passed') {
+          for (const [i, assertion] of (step.assertions ?? []).entries()) {
+            const assertionResult = await waitForAssertion(activePage, prep, assertion, stepDeadline, guard)
+            if (assertionResult.result !== 'passed') {
+              stepObservation = { id:step.id, result:assertionResult.result, elapsedMs:0,
+                ...(assertionResult.result === 'assertion_mismatch' ? { assertionIndex: i + 1, expected: assertion.checkpoint } : {}) }
+              break
+            }
+          }
+        }
+      } catch (error) {
+        stepObservation = { id:step.id, result: error instanceof NavigationChanged ? 'navigated' : timedOut(error) ? 'timeout' : 'browser_error', elapsedMs:0 }
+      }
+      stepObservation.elapsedMs = elapsed(stepStart)
+      observation.steps.push(stepObservation)
+      if (stepObservation.result !== 'passed') return result()
+    }
+    // Positive final business outcome is independent of the final focus checkpoint.
+    const outcome = prep.journey.outcome
+    const outcomeCheck = await waitForAssertion(activePage, prep, {
+      kind:'visible-text',checkpoint:outcome.checkpoint,text:outcome.text,
+    }, Math.min(deadline, now() + outcome.timeoutMs), guard)
+    observation.outcome = outcomeCheck.result === 'passed' ? 'seen' : outcomeCheck.result === 'assertion_mismatch' ? 'missing' : 'timeout'
+    return result()
+  } catch (error) {
+    if (observation.setup !== 'ok') {
+      observation.setup = timedOut(error) ? 'timeout' : 'error'
+    } else {
+      // The existing classifier treats missing outcome observation as inconclusive.
+      observation.outcome = timedOut(error) ? 'timeout' : 'not_reached'
+    }
+    return result()
+  } finally {
+    context.off('page', popup)
+    context.off('request', onRequest)
+    if (page) await safeCleanup(() => page!.close())
+    else if (creating) void creating.then(p => safeCleanup(() => p.close())).catch(() => {})
+    // The context started empty. Close any run-created popup, even one that
+    // appeared in the gap during page cleanup; preserve the caller's context.
+    for (const p of new Set([...popups, ...context.pages()])) if (!p.isClosed()) await safeCleanup(() => p.close())
+    if (registration) {
+      // If registration raced the deadline, remove it after it completes anyway.
+      const removal = registration.then(() => context.unroute('**/*', onRoute))
+      await safeCleanup(() => removal)
+    }
+  }
+}
