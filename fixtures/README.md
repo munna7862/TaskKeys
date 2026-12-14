@@ -25,4 +25,8 @@ The keyboard specs use only `page.keyboard` and read-only focus checks; `policy.
 
 ## CI (TK-06 part 1)
 
-The `tests` workflow is read-only: `contents: read`, no secrets, no `pull_request_target`, actions pinned to commit SHAs, checkout without stored credentials, and nothing uploaded. Its job summary shows pass, fail and skip counts for the unit and Chromium suites and nothing else. `tests/unit/ci-policy.test.ts` fails if a workflow or `playwright.config.ts` drifts from these rules, and checks itself against planted unsafe examples.
+The `tests` workflow is read-only: top-level `contents: read`, no secrets or `github.token`, no `pull_request_target` or `workflow_run`, actions pinned to commit SHAs, every checkout without stored credentials, and nothing uploaded or cached.
+
+CI prints no test names or failure diagnostics. Unit results go to `ci-out/unit.tap` and Chromium results to `ci-out/browser.json`, both on the runner only, and the job summary and log show just pass, fail and skip counts, on failure too. To read a failure, rerun `npm test` locally, where the normal readable reporters are used.
+
+`tests/unit/ci-policy.test.ts` is a drift check on known literal forms of the workflow and `playwright.config.ts`, tested against planted unsafe examples. It is strict (unrecognised permission syntax, any `trace`, `screenshot` or `video` value other than `'off'` at any level, retries, or printing reporters in CI all fail), but it is not a YAML parser or a security boundary.

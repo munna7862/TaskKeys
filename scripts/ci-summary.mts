@@ -1,4 +1,4 @@
-// Appends the counts-only summary to $GITHUB_STEP_SUMMARY (or prints it locally).
+// Writes the counts-only summary to $GITHUB_STEP_SUMMARY and the job log.
 import { appendFileSync, readFileSync } from 'node:fs'
 import { browserCounts, renderSummary, unitCounts } from '../src/ci/summary.ts'
 
@@ -10,10 +10,7 @@ const read = (path: string): string | undefined => {
   }
 }
 
-const text = renderSummary(
-  unitCounts(read('ci-out/unit.tap')),
-  browserCounts(read('ci-out/browser.json')),
-)
+const text = renderSummary(unitCounts(read('ci-out/unit.tap')), browserCounts(read('ci-out/browser.json')))
 const target = process.env.GITHUB_STEP_SUMMARY
 if (target) appendFileSync(target, text)
-else process.stdout.write(text)
+process.stdout.write(text)

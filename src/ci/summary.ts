@@ -1,6 +1,6 @@
 // TK-06: build a CI job summary from test counts only.
-// Inputs are local result files; the output holds integers and fixed words,
-// never test names, file paths, URLs, error text or page content.
+// Inputs are local result files; the output holds bounded integers and fixed
+// words, never test names, file paths, URLs, error text or page content.
 
 export interface Counts {
   passed: number
@@ -8,22 +8,35 @@ export interface Counts {
   skipped: number
 }
 
-const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
+const MAX_COUNT = 1_000_000
+const count = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= MAX_COUNT ? v : undefined
 
-/** Reads the summary lines that `node --test` writes at the end of TAP output. */
+/** Re-checks a Counts value at the render boundary; anything odd is "not run". */
+function normalize(c: unknown): Counts | undefined {
+  if (!c || typeof c !== 'object') return undefined
+  const { passed, failed, skipped } = c as Record<string, unknown>
+  const p = count(passed)
+  const f = count(failed)
+  const s = count(skipped)
+  return p === undefined || f === undefined || s === undefined ? undefined : { passed: p, failed: f, skipped: s }
+}
+
+const sum = (...parts: Array<number | undefined>): number | undefined =>
+  parts.some((x) => x === undefined) ? undefined : count(parts.reduce<number>((a, b) => a + b!, 0))
+
+/** Reads only the summary lines that `node --test` writes at the end of TAP output. */
 export function unitCounts(tap: string | undefined): Counts | undefined {
   if (typeof tap !== 'string') return undefined
   const read = (key: string): number | undefined => {
-    const m = tap.match(new RegExp(`^# ${key} (\\d+)$`, 'm'))
-    return m ? Number(m[1]) : undefined
+    const all = [...tap.matchAll(new RegExp(`^# ${key} (\\d{1,7})$`, 'gm'))]
+    return all.length === 1 ? count(Number(all[0][1])) : undefined
   }
-  const pass = read('pass')
-  const fail = read('fail')
-  const cancelled = read('cancelled')
-  const skipped = read('skipped')
-  const todo = read('todo')
-  if (![pass, fail, cancelled, skipped, todo].every(isCount)) return undefined
-  return { passed: pass!, failed: fail! + cancelled!, skipped: skipped! + todo! }
+  return normalize({
+    passed: read('pass'),
+    failed: sum(read('fail'), read('cancelled')),
+    skipped: sum(read('skipped'), read('todo')),
+  })
 }
 
 /** Reads `stats` from Playwright's JSON reporter; flaky runs count as failed. */
@@ -36,19 +49,20 @@ export function browserCounts(json: string | undefined): Counts | undefined {
     return undefined
   }
   if (!stats || typeof stats !== 'object') return undefined
-  const { expected, unexpected, flaky, skipped } = stats as Record<string, unknown>
-  if (![expected, unexpected, flaky, skipped].every(isCount)) return undefined
-  return {
-    passed: expected as number,
-    failed: (unexpected as number) + (flaky as number),
-    skipped: skipped as number,
-  }
+  const s = stats as Record<string, unknown>
+  return normalize({
+    passed: count(s.expected),
+    failed: sum(count(s.unexpected), count(s.flaky)),
+    skipped: count(s.skipped),
+  })
 }
 
-const row = (suite: string, c: Counts | undefined): string =>
-  c ? `| ${suite} | ${c.passed} | ${c.failed} | ${c.skipped} |` : `| ${suite} | not run | not run | not run |`
+const row = (suite: string, raw: unknown): string => {
+  const c = normalize(raw)
+  return c ? `| ${suite} | ${c.passed} | ${c.failed} | ${c.skipped} |` : `| ${suite} | not run | not run | not run |`
+}
 
-export function renderSummary(unit: Counts | undefined, browser: Counts | undefined): string {
+export function renderSummary(unit: unknown, browser: unknown): string {
   return [
     '### TaskKeys test counts',
     '',
@@ -57,7 +71,7 @@ export function renderSummary(unit: Counts | undefined, browser: Counts | undefi
     row('Unit', unit),
     row('Chromium fixtures', browser),
     '',
-    'Counts only. No traces, screenshots, videos, test names or page content are published.',
+    'Counts only. CI prints no test names, diagnostics, traces, screenshots or page content; rerun locally to read failures.',
     '',
   ].join('\n')
 }

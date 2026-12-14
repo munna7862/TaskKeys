@@ -33,3 +33,21 @@ test('summary holds counts and fixed words only, never planted content', () => {
   for (const bad of ['PLANTED', 'secret-title', 'example.invalid', '/private']) assert.ok(!text.includes(bad), bad)
   assert.match(renderSummary(undefined, undefined), /\| Unit \| not run \| not run \| not run \|/)
 })
+
+test('malformed or hostile counts render as not run, never raw input', () => {
+  const planted = { passed: 'PLANTED_SECRET', failed: 0, skipped: 0 }
+  const text = renderSummary(planted, { passed: 1e308, failed: 0, skipped: 0 })
+  assert.ok(!text.includes('PLANTED'))
+  assert.ok(!text.includes('e+308') && !text.includes('Infinity'))
+  assert.match(text, /\| Unit \| not run \| not run \| not run \|/)
+  assert.match(text, /\| Chromium fixtures \| not run \| not run \| not run \|/)
+  assert.equal(browserCounts(JSON.stringify({ stats: { expected: 1, unexpected: 1e308, flaky: 1e308, skipped: 0 } })), undefined)
+  assert.equal(browserCounts(JSON.stringify({ stats: { expected: 1.5, unexpected: 0, flaky: 0, skipped: 0 } })), undefined)
+  assert.equal(browserCounts(JSON.stringify({ stats: null })), undefined)
+  assert.equal(renderSummary(null, ['x']).includes('x |'), false)
+})
+
+test('TAP with repeated or oversized summary lines is not run', () => {
+  assert.equal(unitCounts(TAP + '# pass 99\n'), undefined)
+  assert.equal(unitCounts(TAP.replace('# pass 47', '# pass 99999999999')), undefined)
+})

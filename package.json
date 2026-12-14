@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test:unit": "node --test rule.test.mjs contracts/contract.test.mjs \"tests/unit/**/*.test.ts\"",
-    "test:unit:ci": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=ci-out/unit.tap rule.test.mjs contracts/contract.test.mjs \"tests/unit/**/*.test.ts\"",
+    "test:unit:ci": "node --test --test-reporter=tap --test-reporter-destination=ci-out/unit.tap rule.test.mjs contracts/contract.test.mjs \"tests/unit/**/*.test.ts\"",
     "test:fixtures": "playwright test",
     "ci:summary": "node scripts/ci-summary.mts",
     "test": "npm run test:unit && npm run test:fixtures"

@@ -8,10 +8,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
-  // In CI the JSON file stays on the runner; only its counts reach the job summary.
-  reporter: process.env.CI
-    ? [['list'], ['github'], ['json', { outputFile: 'ci-out/browser.json' }]]
-    : 'list',
+  // In CI nothing is printed: the JSON file stays on the runner and only its
+  // counts reach the job summary. Rerun locally for readable failures.
+  reporter: process.env.CI ? [['json', { outputFile: 'ci-out/browser.json' }]] : 'list',
   use: {
     serviceWorkers: 'block',
     trace: 'off',
