@@ -4,7 +4,7 @@
 
 TaskKeys is an early-stage open-source accessibility testing project. The goal is to complement Playwright and axe-core with repeatable, task-level evidence that someone can navigate, correct errors, and finish a defined web journey using only a keyboard.
 
-This repository starts with a synthetic application form, a deliberately broken/repaired keyboard recovery exercise, and six unit tests for result classification. It is not a released framework, a substitute for human accessibility testing, or a WCAG compliance certification.
+The repository holds a small TypeScript library used inside Playwright Test: a journey contract, a keyboard-only runner, a result classifier, a redacted report, a synthetic application form with paired broken and repaired variants, and read-only CI. It is not a released npm package, a substitute for human accessibility testing, or a WCAG compliance certification.
 
 ## Why this matters
 
@@ -12,13 +12,17 @@ A form can look fine, pass automated scanning, and still prevent a keyboard user
 
 ## Getting started
 
-Use Node.js 22 or newer. The starter classification example has no external dependencies:
+Use Node.js 22.18 or newer.
 
 ```sh
-node --test rule.test.mjs
+npm ci
+npm run test:unit                  # contract, classifier, report, CI policy and pilot checks
+npx playwright install chromium
+npm run test:fixtures              # Chromium: fixtures, runner, outcomes, comparison, pilot example
+npm run ci:demo                    # writes the redacted demo report to ci-out/demo-report.md
 ```
 
-The optional [synthetic browser demo](demo.html) contains paired broken/repaired versions. Read the [master plan](MASTER_PLAN.md#optional-browser-exercise) for the local Chromium exercise. The starter is not the final TypeScript library.
+To try it on your own app, start with the [pilot integration guide](docs/pilot/INTEGRATION.md). The original starter (`rule.test.mjs`, [demo.html](demo.html)) is kept for reference.
 
 ## Plan and evidence
 
@@ -27,7 +31,9 @@ The optional [synthetic browser demo](demo.html) contains paired broken/repaired
 - [Backlog](backlog.csv) and [acceptance scenarios](acceptance.csv): stable IDs to link to test evidence.
 - [Pilot protocol](PILOT.md): voluntary, consented evaluation; no field records in Git.
 - [Contributor workflow](AGENTS.md): coordination, test gates, and privacy rules.
+- [Pilot package](docs/pilot/INTEGRATION.md): integration guide, [rollback](docs/pilot/ROLLBACK.md) and [readiness checklist](docs/pilot/READINESS.md).
+- [CI](docs/ci.md) and [TK-07 comparison](fixtures/COMPARISON.md): what the public job runs and what the seeded comparison showed.
 
-**Current status:** starter classification tests passed locally (6/6). Browser proof and framework implementation remain separate, unverified work. No partner pilot, user outcomes, or external service has been deployed.
+**Current status (technical validation only):** TK-01 to TK-08 are implemented and merged with required GitHub CI green; see the [roadmap](ROADMAP.md#status) for PRs and evidence. All evidence comes from one synthetic fixture in headless Chromium. No partner pilot, maintainer agreement, keyboard-user evaluation or npm release has happened, and none of the field criteria in the roadmap are met yet.
 
 No AI API, server, paid service, or sensitive data is required for the prototype. Only run against an application you own or have permission to test.
