@@ -25,7 +25,7 @@ The keyboard specs use only `page.keyboard` and read-only focus checks; `policy.
 
 ## CI (TK-06 part 1)
 
-The `tests` workflow is read-only: top-level `contents: read`, no secrets or `github.token`, no `pull_request_target` or `workflow_run`, actions pinned to commit SHAs, every checkout without stored credentials, and nothing uploaded or cached.
+The `tests` workflow is read-only: top-level `contents: read`, no secrets, `github.token` or `GITHUB_TOKEN` anywhere in the file (comments and quoted text included), no `pull_request_target` or `workflow_run`, actions pinned to commit SHAs, every checkout without stored credentials, and nothing uploaded or cached (no dependency cache either).
 
 CI prints no test names or failure diagnostics. Unit results go to `ci-out/unit.tap` and Chromium results to `ci-out/browser.json`, both on the runner only, and the job summary and log show just pass, fail and skip counts, on failure too. To read a failure, rerun `npm test` locally, where the normal readable reporters are used.
 

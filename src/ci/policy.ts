@@ -11,12 +11,17 @@ export function workflowViolations(text: string): string[] {
   const lines = text.split(/\r?\n/).map(stripComment)
   let topLevelReadOnly = false
 
+  // Expressions expand even inside quoted shell text that looks like a comment,
+  // so scan raw lines for these before any comment stripping.
+  for (const raw of text.split(/\r?\n/)) {
+    if (/\bsecrets\b|\bgithub\.token\b|GITHUB_TOKEN/.test(raw)) found.add('uses_secrets')
+  }
+
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    if (/\bsecrets\s*[.[]|\bgithub\.token\b/.test(line)) found.add('uses_secrets')
     if (/\bpull_request_target\b/.test(line)) found.add('pull_request_target')
     if (/\bworkflow_run\b/.test(line)) found.add('workflow_run')
-    if (/upload-artifact|upload-pages-artifact|deploy-pages|actions\/cache\b/.test(line)) found.add('publishes_files')
+    if (/upload-artifact|upload-pages-artifact|deploy-pages|actions\/cache\b|^\s*cache\s*:/.test(line)) found.add('publishes_files')
     if (/\bnpm\s+publish\b/.test(line)) found.add('publishes_package')
     if (/:\s*write\b|write-all|read-all/.test(line)) found.add('write_or_broad_permission')
 
