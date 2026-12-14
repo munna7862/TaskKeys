@@ -31,8 +31,8 @@ Technical validation only, on the synthetic fixture in headless Chromium. Each r
 | TK-03 | Technical done | #6 | `src/runner/`, `tests/runner/journey.spec.mts` |
 | TK-04 | Technical done | #4, #8 | `src/result/`, `tests/unit/classify.test.ts`, `tests/outcomes/classified.spec.mts` |
 | TK-05 | Technical done | #7 | `src/report/`, planted-secret tests in `tests/unit/report.test.ts` and `tests/runner/report.spec.mts` |
-| TK-06 | Technical done | #5, #9 | `.github/workflows/fixtures.yml`, `src/ci/`, [docs/ci.md](docs/ci.md) |
-| TK-07 | Technical done | #11 | [fixtures/COMPARISON.md](fixtures/COMPARISON.md): 6/6 seeds caught, 30/30 clean runs |
+| TK-06 | Technical done | #5, #9 | `.github/workflows/fixtures.yml`, `src/ci/`, `scripts/ci-summary.mts`, `scripts/ci-demo-report.mts`, [docs/ci.md](docs/ci.md) |
+| TK-07 | Technical done | #11 | [fixtures/COMPARISON.md](fixtures/COMPARISON.md): 6/6 seeds caught, 30/30 clean runs (measured locally on Node 24; the same comparison suite passes in hosted CI on Node 22) |
 | TK-08 | Technical done | #10 | [docs/pilot/](docs/pilot/INTEGRATION.md), `tests/pilot/`, clean-copy smoke in `tests/unit/pilot-vendor.test.ts` |
 
 The release criteria under "Validation vs real-world impact" below still apply before any blocking job, public package or claim about real users.

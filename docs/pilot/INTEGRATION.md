@@ -81,7 +81,7 @@ The printed report holds only the journey ID, a status, a reason code, a step ID
 | `blocker` | Two independent runs stopped at the same step and target. | A reproducible task-level signal. Have a person confirm it with the keyboard before treating it as a barrier, then fix it. |
 | `inconclusive` | Setup, timeout, navigation or contract problem. | Fix the test environment; it says nothing about accessibility. |
 
-None of these is proof that the page is or isn't accessible; they're evidence about one declared task in Chromium. A single run can only give `review`. `blocker` needs a second fresh run under the same comparison key, as in `tests/outcomes/classified.spec.mts`.
+None of these is proof that the page is or isn't accessible; they're evidence about one declared task in Chromium. A verified divergence in a single run can only give `review` (not `blocker`). `blocker` needs a second fresh run under the same comparison key, as in `tests/outcomes/classified.spec.mts`.
 
 ## 5. Keep it advisory for two weeks
 
