@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TaskKeys | Keyboard recovery lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:4vh 1.1rem 3rem;background:#eff5f2;color:#152e36;font:1.06rem/1.5 system-ui,sans-serif}
+main{max-width:39rem;margin:auto}
+b{font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;color:#126354}
+h1{font:700 clamp(2rem,6vw,3rem)/1.1 Georgia,serif;margin:.65rem 0 .8rem}
+h2{font-size:1.28rem;margin:0 0 .8rem}
+section,dialog{background:white;border:1px solid #b2c7c1;padding:clamp(1rem,4vw,1.65rem);border-radius:1.1rem;color:#152e36}
+section{margin:1.4rem 0}
+dialog{position:fixed;top:27vh;width:min(26rem,92vw);margin:0 auto;box-shadow:0 2rem 6rem #0b343c44}
+dialog::backdrop{background:#102c3370}
+input,button{font:inherit;display:block;padding:.65rem .85rem;border:1px solid #4d656b;border-radius:.42rem}
+input{width:100%;margin:.5rem 0 1rem}
+button{color:white;background:#125d4e;cursor:pointer;font-weight:bold}
+a{color:#0b604f;text-underline-offset:.16em}
+:focus-visible{outline:4px solid #a03c09;outline-offset:4px}
+small{font-size:.91rem}
+</style>
+<main>
+<b>TaskKeys &nbsp; / &nbsp; <span id="mode"></span></b>
+<h1>Can you fix a blank answer?</h1>
+<p>Try with a mouse, then reload and use only Tab and Enter. Leave the field blank on the first submission. Choose “Correct answer”, type “Space” and submit again.</p>
+<section>
+<h2>Practice application</h2>
+<form novalidate>
+<label for="topic">Which topic would you like to study?</label>
+<input id="topic" autocomplete="off" required>
+<button id="send" type="submit">Submit</button>
+</form>
+<p id="done" hidden tabindex="-1" role="status">Practice application received.</p>
+</section>
+<dialog id="problem" aria-labelledby="problem-title">
+<h2 id="problem-title">Please enter a topic</h2>
+<p>Return to the empty field to complete this practice application.</p>
+<button type="button" id="correct">Correct answer</button>
+</dialog>
+<a id="background_link" href="#how">How this example works</a>
+<p id="how">The broken version skips the correction button during keyboard navigation. The repaired version opens a modal dialog and restores focus to the field.</p>
+<p><a id="toggle" href="?fixed">Switch to the repaired version</a></p>
+<small>Local demonstration only. No answer is saved or submitted to a server.</small>
+</main>
+<script>
+const fixed = new URLSearchParams(location.search).has('fixed')
+const $ = id => document.getElementById(id)
+const form = document.querySelector('form')
+$('mode').textContent = fixed ? 'Repaired example' : 'Intentionally broken example'
+if(fixed) {
+  $('toggle').href = '?broken'
+  $('toggle').textContent = 'Switch to the broken version'
+}
+form.addEventListener('submit', e => {
+  e.preventDefault()
+  if(!$('topic').value.trim()) {
+    if (fixed) $('problem').showModal()
+    else {
+      // Deliberate regression. The visible button drops out of the tab order.
+      $('correct').tabIndex = -1
+      $('problem').setAttribute('open','')
+      $('topic').disabled = true
+    }
+    return
+  }
+  form.hidden = true
+  $('done').hidden = false
+  $('done').focus()
+})
+$('correct').onclick = () => {
+  if(fixed) $('problem').close()
+  else $('problem').removeAttribute('open')
+  $('topic').disabled = false
+  $('topic').focus()
+}
+</script>
+</html>

@@ -1,0 +1,9 @@
+﻿Issue,Title,Hours,Predecessor,Acceptance criteria,Status
+TK-01,Define the failing task,4,,"Record a keyboard walkthrough, expected focus targets and confirmation with a maintainer.",Planned
+TK-02,Create paired fixtures,6,TK-01,"Provide working and broken variants for a dialog, error recovery and submit.",Planned
+TK-03,Drive keyboard steps,8,TK-02,Run key and text tokens from page load without mouse or scripted focus jumps.,Planned
+TK-04,Check final outcomes,6,TK-03,Fail the missing milestone and distinguish infrastructure timeouts from a reproduced failure.,Planned
+TK-05,Redact the report,6,TK-04,"Output only safe step identifiers, timings and status. Pass a planted-secret test.",Planned
+TK-06,Connect public CI,6,TK-05,Run on the local demo with read-only permissions. Publish a short job summary without traces.,Planned
+TK-07,Test alternative implementations,6,TK-06,Compare a manual script and axe with the same fixtures. Repeat clean runs and log noise.,Planned
+TK-08,Package the pilot,6,TK-07,"Supply a short integration guide, one copyable journey and rollback instructions for a partner.",Planned

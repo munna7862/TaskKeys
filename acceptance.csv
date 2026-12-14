@@ -1,0 +1,9 @@
+﻿Scenario,Title,Action or condition,Expected evidence,Status
+TK-QA-01,Happy path,"Tab to all controls, submit with Enter",The intended confirmation is visible and receives the expected focus.,Planned
+TK-QA-02,Wrong focus,Open the broken modal,Record the first divergent target even if the page still looks correct.,Planned
+TK-QA-03,Recovery,Send an invalid value and correct it,"The keyboard reaches the error, the field and then success.",Planned
+TK-QA-04,False success,Show a submit button without confirmation,Never mark the journey complete.,Planned
+TK-QA-05,Timeout,Delay page startup beyond the budget,Mark inconclusive and show the setup phase.,Planned
+TK-QA-06,Privacy,Use a unique synthetic secret as input,"No report, log or artifact contains that value.",Planned
+TK-QA-07,Benign edit,Add an unrelated footer after the form,A valid path stays green. Review a new optional link separately.,Planned
+TK-QA-08,Stability,Run the clean fixture 30 times,Zero false blocks before enabling a blocking job.,Planned
