@@ -1,0 +1,24 @@
+# TK-02 paired fixtures
+
+`application-form.html` is one synthetic, local-only practice form. Pick a variant with `?variant=<id>` (no parameter means `repaired`; an unknown ID removes the form and shows an alert, so a typo cannot pass as the repaired page); [`fixtures.json`](fixtures.json) lists every variant, its seeded defect and the expected keyboard and mouse outcomes for each route.
+
+| Variant | Seeded defect | Keyboard result |
+|---|---|---|
+| `repaired` | none | submit, recovery and cancel complete |
+| `skipped-correction` | error dialog not modal; Correct answer removed from the tab order | recovery blocked at `correct_button` |
+| `escaped-dialog` | error dialog not modal; Tab reaches the page behind it first | recovery diverges at `correct_button`, still reachable later |
+| `no-focus-restore` | cancelling the clear dialog drops focus to the page body | cancel diverges at `clear_button` |
+| `missing-confirmation` | the form hides with no confirmation (false success) | no route reaches `confirmation`, mouse included |
+| `benign-footer` | none; an unrelated footer link is added after the form | same as `repaired` |
+
+On success the form is replaced by a focusable heading, the `confirmation` checkpoint (`#done`), and a separate polite `status` region (`#announce`) receives the same text. Focus never moves to the status region, and its text is checked separately from focus.
+
+Outcome words here are fixture expectations, not the TK-04 classifier. Checkpoint IDs are a proposal until the TK-01 contract lands.
+
+Run the proof in Chromium (needs `npm ci` and `npx playwright install chromium`):
+
+```sh
+npm run test:fixtures
+```
+
+The keyboard specs use only `page.keyboard` and read-only focus checks; `policy.spec.ts` fails if they call click, fill, focus or similar shortcuts. Mouse calls live only in `mouse.spec.ts`, which shows each keyboard defect is keyboard-specific. Traces, screenshots and videos are off. This is a synthetic regression fixture: it does not show WCAG conformance or cover screen readers.

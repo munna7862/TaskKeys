@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TaskKeys fixture | Practice application</title>
+<!--
+  TaskKeys TK-02 paired fixture. Synthetic, local only: nothing is stored or sent.
+  Select a variant with ?variant=<id>. Variant IDs, seeded defects and expected
+  outcomes are listed in fixtures.json. A missing variant means "repaired". An
+  unknown variant removes the form and shows an error, so a mistyped variant can
+  never pass as the repaired page.
+  Element IDs and accessible names are a shared interface with the TK-01 contract
+  and TK-03 runner: change them only together with fixtures.json.
+-->
+<style>
+body{margin:0;padding:2rem 1rem;font:1rem/1.5 system-ui,sans-serif;color:#152e36;background:#f4f8f6}
+main{max-width:36rem;margin:auto}
+section,dialog{background:#fff;border:1px solid #b2c7c1;border-radius:.8rem;padding:1.2rem;color:#152e36}
+dialog{width:min(26rem,92vw)}
+dialog::backdrop{background:#102c3370}
+input,button{font:inherit;display:block;margin:.4rem 0 .8rem;padding:.5rem .7rem}
+input{width:100%;box-sizing:border-box}
+:focus-visible{outline:3px solid #a03c09;outline-offset:3px}
+</style>
+<main>
+<p id="variant-label"></p>
+<h1>Practice application</h1>
+<section>
+<form id="application" novalidate>
+<label for="topic">Which topic would you like to study?</label>
+<input id="topic" name="topic" autocomplete="off" required>
+<button id="clear" type="button">Clear answer</button>
+<button id="send" type="submit">Submit</button>
+</form>
+<div id="received" hidden>
+<h2 id="done" tabindex="-1">Practice application received.</h2>
+<p>This synthetic answer was not saved or sent.</p>
+</div>
+<p id="announce" role="status"></p>
+</section>
+<a id="background_link" href="#how">How this example works</a>
+<p id="how">A synthetic form for keyboard regression tests. No answer is saved.</p>
+<dialog id="problem" aria-labelledby="problem-title">
+<h2 id="problem-title">Please enter a topic</h2>
+<p>Return to the empty field to complete this practice application.</p>
+<button type="button" id="correct">Correct answer</button>
+</dialog>
+<dialog id="clear-confirm" aria-labelledby="clear-title">
+<h2 id="clear-title">Clear your answer?</h2>
+<button type="button" id="keep">Keep my answer</button>
+<button type="button" id="discard">Clear it</button>
+</dialog>
+<footer id="benign-footer" hidden><a id="footer_link" href="#how">Accessibility statement</a></footer>
+</main>
+<script>
+const VARIANTS = ['repaired','skipped-correction','escaped-dialog','no-focus-restore','missing-confirmation','benign-footer']
+const requested = new URLSearchParams(location.search).get('variant')
+const variant = requested === null ? 'repaired' : VARIANTS.includes(requested) ? requested : 'unknown'
+const $ = id => document.getElementById(id)
+const form = $('application')
+const problem = $('problem')
+const clearConfirm = $('clear-confirm')
+// Variants whose error dialog is a hand-rolled, non-modal overlay.
+const fakeModal = variant === 'skipped-correction' || variant === 'escaped-dialog'
+
+document.documentElement.dataset.variant = variant
+if (variant === 'unknown') {
+  // Fail closed: no form, no dialogs, nothing to complete.
+  document.querySelector('section').remove()
+  problem.remove()
+  clearConfirm.remove()
+  $('variant-label').setAttribute('role', 'alert')
+  $('variant-label').textContent = 'Unknown fixture variant. Nothing to test on this page.'
+  throw new Error('Unknown TaskKeys fixture variant')
+}
+$('variant-label').textContent = 'Fixture variant: ' + variant
+if (variant === 'benign-footer') $('benign-footer').hidden = false
+
+function openProblem() {
+  if (!fakeModal) { problem.showModal(); return }
+  // Seeded regressions: the dialog is shown without modal semantics, so focus
+  // stays behind it and the field is disabled until the dialog is dismissed.
+  if (variant === 'skipped-correction') $('correct').tabIndex = -1 // visible button leaves the tab order
+  $('topic').disabled = true
+  problem.setAttribute('open', '')
+}
+
+function closeProblem() {
+  if (fakeModal) problem.removeAttribute('open')
+  else if (problem.open) problem.close()
+  $('topic').disabled = false
+  $('topic').focus()
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault()
+  if (problem.open || clearConfirm.open) return
+  if (!$('topic').value.trim()) { openProblem(); return }
+  form.hidden = true
+  // Seeded regression: the form disappears but no confirmation is shown.
+  if (variant === 'missing-confirmation') return
+  $('received').hidden = false
+  $('announce').textContent = 'Practice application received.'
+  $('done').focus()
+})
+
+$('correct').addEventListener('click', closeProblem)
+problem.addEventListener('cancel', event => { event.preventDefault(); closeProblem() })
+
+$('clear').addEventListener('click', () => clearConfirm.showModal())
+
+function closeClear(discard) {
+  clearConfirm.close()
+  if (discard) { $('topic').value = ''; $('topic').focus(); return }
+  // Seeded regression: cancelling drops focus to the page body.
+  if (variant === 'no-focus-restore') { document.activeElement.blur(); return }
+  $('clear').focus()
+}
+$('keep').addEventListener('click', () => closeClear(false))
+$('discard').addEventListener('click', () => closeClear(true))
+clearConfirm.addEventListener('cancel', event => { event.preventDefault(); closeClear(false) })
+</script>
+</html>

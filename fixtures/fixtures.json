@@ -1,0 +1,188 @@
+{
+  "fixture": "fixtures/application-form.html",
+  "browser": "chromium",
+  "data": "synthetic",
+  "status": "Fixture-local expectations for TK-02. Checkpoint IDs are a proposal until the TK-01 contract is merged; rename here and in tests/fixtures/routes.ts to match it.",
+  "checkpoints": {
+    "topic_field": {
+      "elementId": "topic",
+      "role": "textbox",
+      "name": "Which topic would you like to study?"
+    },
+    "clear_button": {
+      "elementId": "clear",
+      "role": "button",
+      "name": "Clear answer"
+    },
+    "submit_button": {
+      "elementId": "send",
+      "role": "button",
+      "name": "Submit"
+    },
+    "error_dialog": {
+      "elementId": "problem",
+      "role": "dialog",
+      "name": "Please enter a topic"
+    },
+    "correct_button": {
+      "elementId": "correct",
+      "role": "button",
+      "name": "Correct answer"
+    },
+    "clear_dialog": {
+      "elementId": "clear-confirm",
+      "role": "dialog",
+      "name": "Clear your answer?"
+    },
+    "keep_button": {
+      "elementId": "keep",
+      "role": "button",
+      "name": "Keep my answer"
+    },
+    "confirmation": {
+      "elementId": "done",
+      "role": "heading",
+      "name": "Practice application received."
+    }
+  },
+  "routes": {
+    "submit": "Enter an answer and submit (TK-QA-01).",
+    "recovery": "Submit empty, correct from the error dialog, then submit (TK-QA-03).",
+    "cancel": "Open the clear dialog, cancel it, then submit with the answer kept."
+  },
+  "variants": [
+    {
+      "id": "repaired",
+      "seededDefect": null,
+      "keyboard": {
+        "submit": {
+          "outcome": "completed"
+        },
+        "recovery": {
+          "outcome": "completed"
+        },
+        "cancel": {
+          "outcome": "completed"
+        }
+      },
+      "mouse": {
+        "submit": "completed",
+        "recovery": "completed"
+      }
+    },
+    {
+      "id": "skipped-correction",
+      "seededDefect": "The error dialog is not modal and its visible Correct answer button is removed from the tab order.",
+      "keyboard": {
+        "submit": {
+          "outcome": "completed"
+        },
+        "recovery": {
+          "outcome": "blocked",
+          "firstDivergence": "correct_button",
+          "observed": "submit_button"
+        },
+        "cancel": {
+          "outcome": "completed"
+        }
+      },
+      "mouse": {
+        "submit": "completed",
+        "recovery": "completed"
+      }
+    },
+    {
+      "id": "escaped-dialog",
+      "seededDefect": "The error dialog is not modal, so Tab reaches the page behind it before the dialog.",
+      "keyboard": {
+        "submit": {
+          "outcome": "completed"
+        },
+        "recovery": {
+          "outcome": "diverged",
+          "firstDivergence": "correct_button",
+          "observed": "submit_button"
+        },
+        "cancel": {
+          "outcome": "completed"
+        }
+      },
+      "mouse": {
+        "submit": "completed",
+        "recovery": "completed"
+      }
+    },
+    {
+      "id": "no-focus-restore",
+      "seededDefect": "Cancelling the clear dialog drops focus to the page body instead of the Clear answer button.",
+      "keyboard": {
+        "submit": {
+          "outcome": "completed"
+        },
+        "recovery": {
+          "outcome": "completed"
+        },
+        "cancel": {
+          "outcome": "diverged",
+          "firstDivergence": "clear_button",
+          "observed": "page_body"
+        }
+      },
+      "mouse": {
+        "submit": "completed",
+        "recovery": "completed"
+      }
+    },
+    {
+      "id": "missing-confirmation",
+      "seededDefect": "A valid submission hides the form but never shows the confirmation (false success, TK-QA-04).",
+      "keyboard": {
+        "submit": {
+          "outcome": "no-confirmation",
+          "firstDivergence": "confirmation",
+          "observed": "page_body"
+        },
+        "recovery": {
+          "outcome": "no-confirmation",
+          "firstDivergence": "confirmation",
+          "observed": "page_body"
+        },
+        "cancel": {
+          "outcome": "no-confirmation",
+          "firstDivergence": "confirmation",
+          "observed": "page_body"
+        }
+      },
+      "mouse": {
+        "submit": "no-confirmation",
+        "recovery": "no-confirmation"
+      }
+    },
+    {
+      "id": "benign-footer",
+      "seededDefect": null,
+      "note": "Repaired page plus an unrelated footer link after the form (TK-QA-07). Valid paths must stay green.",
+      "keyboard": {
+        "submit": {
+          "outcome": "completed"
+        },
+        "recovery": {
+          "outcome": "completed"
+        },
+        "cancel": {
+          "outcome": "completed"
+        }
+      },
+      "mouse": {
+        "submit": "completed",
+        "recovery": "completed"
+      }
+    }
+  ],
+  "announcement": {
+    "elementId": "announce",
+    "role": "status",
+    "text": "Practice application received.",
+    "note": "Polite status region, filled on success and never focused. Checked separately from focus."
+  }
+}
