@@ -46,8 +46,15 @@ test('page checkpoints resolve by role and accessible name in Chromium', async (
   await expect(page.getByRole('status')).toHaveText('')
 })
 
-test('an unknown variant falls back to repaired and says so', async ({ page }) => {
-  await page.goto(fixtureUrl('no-such-variant'))
+test('no variant means repaired', async ({ page }) => {
+  await page.goto(fixtureUrl('').replace(/\?variant=$/, ''))
   await expect(page.locator('html')).toHaveAttribute('data-variant', 'repaired')
-  await expect(page.getByText('unknown variant requested')).toBeVisible()
+  await expect(checkpointLocator(page, 'submit_button')).toBeVisible()
+})
+
+test('an unknown variant fails closed: no form, an alert, nothing to complete', async ({ page }) => {
+  await page.goto(fixtureUrl('repiared'))
+  await expect(page.locator('html')).toHaveAttribute('data-variant', 'unknown')
+  await expect(page.getByRole('alert')).toHaveText('Unknown fixture variant. Nothing to test on this page.')
+  for (const name of Object.keys(manifest.checkpoints)) await expect(checkpointLocator(page, name)).toHaveCount(0)
 })

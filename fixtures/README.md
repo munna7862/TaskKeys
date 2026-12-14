@@ -1,6 +1,6 @@
 # TK-02 paired fixtures
 
-`application-form.html` is one synthetic, local-only practice form. Pick a variant with `?variant=<id>`; [`fixtures.json`](fixtures.json) lists every variant, its seeded defect and the expected keyboard and mouse outcomes for each route.
+`application-form.html` is one synthetic, local-only practice form. Pick a variant with `?variant=<id>` (no parameter means `repaired`; an unknown ID removes the form and shows an alert, so a typo cannot pass as the repaired page); [`fixtures.json`](fixtures.json) lists every variant, its seeded defect and the expected keyboard and mouse outcomes for each route.
 
 | Variant | Seeded defect | Keyboard result |
 |---|---|---|

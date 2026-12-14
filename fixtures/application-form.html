@@ -6,8 +6,9 @@
 <!--
   TaskKeys TK-02 paired fixture. Synthetic, local only: nothing is stored or sent.
   Select a variant with ?variant=<id>. Variant IDs, seeded defects and expected
-  outcomes are listed in fixtures.json. Unknown or missing variants fall back to
-  "repaired" and say so in the page heading.
+  outcomes are listed in fixtures.json. A missing variant means "repaired". An
+  unknown variant removes the form and shows an error, so a mistyped variant can
+  never pass as the repaired page.
   Element IDs and accessible names are a shared interface with the TK-01 contract
   and TK-03 runner: change them only together with fixtures.json.
 -->
@@ -54,7 +55,7 @@ input{width:100%;box-sizing:border-box}
 <script>
 const VARIANTS = ['repaired','skipped-correction','escaped-dialog','no-focus-restore','missing-confirmation','benign-footer']
 const requested = new URLSearchParams(location.search).get('variant')
-const variant = VARIANTS.includes(requested) ? requested : 'repaired'
+const variant = requested === null ? 'repaired' : VARIANTS.includes(requested) ? requested : 'unknown'
 const $ = id => document.getElementById(id)
 const form = $('application')
 const problem = $('problem')
@@ -62,8 +63,17 @@ const clearConfirm = $('clear-confirm')
 // Variants whose error dialog is a hand-rolled, non-modal overlay.
 const fakeModal = variant === 'skipped-correction' || variant === 'escaped-dialog'
 
-$('variant-label').textContent = 'Fixture variant: ' + variant + (requested && requested !== variant ? ' (unknown variant requested)' : '')
 document.documentElement.dataset.variant = variant
+if (variant === 'unknown') {
+  // Fail closed: no form, no dialogs, nothing to complete.
+  document.querySelector('section').remove()
+  problem.remove()
+  clearConfirm.remove()
+  $('variant-label').setAttribute('role', 'alert')
+  $('variant-label').textContent = 'Unknown fixture variant. Nothing to test on this page.'
+  throw new Error('Unknown TaskKeys fixture variant')
+}
+$('variant-label').textContent = 'Fixture variant: ' + variant
 if (variant === 'benign-footer') $('benign-footer').hidden = false
 
 function openProblem() {
