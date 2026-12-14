@@ -1,0 +1,80 @@
+# TaskKeys pilot: integration guide
+
+TaskKeys checks that one named task in your app can be finished with the keyboard alone, step by step, and that it ends in a visible confirmation. This guide sets up one journey as an **advisory** check for a two-week pilot. It is early, unreleased software: there is no npm package yet.
+
+It does not test screen readers, visible focus styling, reading order or WCAG conformance. Keep your human keyboard review.
+
+## What you need
+
+- Node.js 22.18 or later and `@playwright/test` 1.66 with Chromium.
+- A test or staging copy of your app that you own, on an origin you can name, with **synthetic data only**. No production, no real personal records, no production credentials.
+- About an hour to write one journey with someone who knows the task.
+
+## 1. Add TaskKeys to your repository
+
+Copy these from a pinned TaskKeys commit into your repository, keeping the layout, for example under `vendor/taskkeys/`:
+
+- `src/` (runner, classifier and report)
+- `contracts/journey.schema.json`
+
+Then add the two schema dependencies as exact dev dependencies:
+
+```sh
+npm install --save-dev --save-exact ajv@8.20.0 ajv-formats@3.0.1
+```
+
+Record the TaskKeys commit you copied in your pull request, so you can update or remove it later.
+
+## 2. Write one journey
+
+Start from [`journey.json`](journey.json). It is the demo's submit task as an `owned-app` journey:
+
+- `start.url`: the page in your test app where the task begins. Its origin must also be passed in `allowedOrigins`; anything else is refused.
+- `checkpoints`: each one is a role and an exact accessible name, the way a screen reader would announce it. Use the names your page really exposes; don't add test IDs or CSS.
+- `steps`: the keys a keyboard user presses, in order, and where focus must land after each. Typed text is a named token (`answer`), and its synthetic value is passed when the test runs, never stored in the journey.
+- `outcome`: the visible confirmation that proves the task finished. Focus alone isn't enough.
+
+Walk the task by hand with the keyboard first and write down each stop. If a step needs the mouse today, that's your first finding, not something to work around in the journey.
+
+## 3. Add the test
+
+In a Playwright test file, define `APP_ORIGIN` as your test app's origin and `loadJourney()` to read your journey file. Then:
+
+```ts
+test('apply_submit is keyboard-completable', async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block' })
+  try {
+    const run = await runJourney(context, loadJourney(), {
+      rootDir: process.cwd(),
+      allowedOrigins: [APP_ORIGIN],
+      tokens: { answer: 'Synthetic pilot answer' },
+    })
+    const result = classify(run.observation, run.declared)
+    console.log(renderMarkdown([{ declared: run.declared, result }]))
+    expect(result.status).toBe('completed')
+  } finally {
+    await context.close()
+  }
+})
+```
+
+This is the exact test that TaskKeys' own CI runs against its demo (`tests/pilot/partner-example.spec.mts`). Import `runJourney`, `classify` and `renderMarkdown` from your copy of `src/runner/run.mts`, `src/result/classify.ts` and `src/report/render.ts`.
+
+The printed report holds only the journey ID, a status, a reason code, a step ID, a checkpoint ID and a time. It never contains the typed value, URLs or page text.
+
+## 4. Read the result
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| `completed` | Every step and the confirmation passed. | Nothing. |
+| `review` | One run stopped at the named step. | Try that step by hand with the keyboard. |
+| `blocker` | Two independent runs stopped at the same step and target. | Treat as a real barrier and fix it. |
+| `inconclusive` | Setup, timeout, navigation or contract problem. | Fix the test environment; it says nothing about accessibility. |
+
+A single run can only give `review`. `blocker` needs a second fresh run under the same comparison key, as in `tests/outcomes/classified.spec.mts`.
+
+## 5. Keep it advisory for two weeks
+
+Run the test in CI but don't block merges on it for the first two weeks (for example, mark the job `continue-on-error: true`, or run it in a separate non-required workflow). Don't add retries; a flaky check is turned off, not hidden. Record the counts in your private copy of the pilot worksheet in [`PILOT.md`](../../PILOT.md).
+
+To remove it, see [ROLLBACK.md](ROLLBACK.md).

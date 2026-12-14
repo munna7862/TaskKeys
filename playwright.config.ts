@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test'
 // Traces, screenshots and videos stay off so no page content leaves the run.
 export default defineConfig({
   testDir: 'tests',
-  testMatch: ['**/fixtures/*.spec.ts', '**/runner/*.spec.mts', '**/outcomes/*.spec.mts'],
+  testMatch: ['**/fixtures/*.spec.ts', '**/runner/*.spec.mts', '**/outcomes/*.spec.mts', '**/pilot/*.spec.mts'],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,
