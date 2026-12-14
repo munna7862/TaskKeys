@@ -1,0 +1,63 @@
+// Shared fixture helpers for TK-02. Keyboard helpers here use only
+// page.keyboard and read-only focus inspection: no click, fill, focus or
+// DOM changes (see policy.spec.ts).
+import { expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+export type Outcome = 'completed' | 'blocked' | 'diverged' | 'no-confirmation'
+export type RouteId = 'submit' | 'recovery' | 'cancel'
+export interface Checkpoint { elementId: string; role: string; name: string }
+export interface KeyboardExpectation { outcome: Outcome; firstDivergence?: string; observed?: string }
+export interface Variant {
+  id: string
+  seededDefect: string | null
+  keyboard: Record<RouteId, KeyboardExpectation>
+  mouse: Record<'submit' | 'recovery', Outcome>
+}
+export interface Manifest {
+  fixture: string
+  checkpoints: Record<string, Checkpoint>
+  routes: Record<RouteId, string>
+  variants: Variant[]
+}
+
+export const ROOT = join(__dirname, '..', '..')
+export const manifest: Manifest = JSON.parse(readFileSync(join(ROOT, 'fixtures', 'fixtures.json'), 'utf8'))
+export const fixtureUrl = (variant: string) =>
+  pathToFileURL(join(ROOT, manifest.fixture)).href + '?variant=' + encodeURIComponent(variant)
+
+// Synthetic answer used for every text token. Not real input.
+export const SYNTHETIC_ANSWER = 'Space'
+
+export async function openVariant(page: Page, variant: string) {
+  await page.goto(fixtureUrl(variant))
+  await expect(page.locator('html')).toHaveAttribute('data-variant', variant)
+}
+
+const PAGE_BODY = 'page_body'
+
+/** Checkpoint name of the focused element, its raw id if unmapped, or page_body. */
+export async function focusedCheckpoint(page: Page): Promise<string> {
+  const id = await page.evaluate(() => {
+    const el = document.activeElement
+    return !el || el === document.body || el === document.documentElement ? '' : el.id || el.tagName.toLowerCase()
+  })
+  if (!id) return PAGE_BODY
+  const match = Object.entries(manifest.checkpoints).find(([, cp]) => cp.elementId === id)
+  return match ? match[0] : id
+}
+
+/** Wait briefly for focus to settle on `expected`; return what is focused. */
+export async function settleFocus(page: Page, expected: string, timeout = 1500): Promise<string> {
+  let observed = ''
+  try {
+    await expect
+      .poll(async () => (observed = await focusedCheckpoint(page)), { timeout, intervals: [50, 100, 200] })
+      .toBe(expected)
+  } catch {
+    // Not reached within the budget: report what holds focus instead.
+  }
+  return observed
+}

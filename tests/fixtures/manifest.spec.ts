@@ -1,0 +1,53 @@
+// TK-02: the manifest and the fixture page agree, and checkpoints resolve by role.
+import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { manifest, openVariant, fixtureUrl, ROOT } from './fixture'
+
+const html = readFileSync(join(ROOT, manifest.fixture), 'utf8')
+
+test('variant IDs match the page and are unique', () => {
+  const ids = manifest.variants.map(v => v.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  const list = html.match(/const VARIANTS = (\[[^\]]*\])/)
+  expect(list, 'VARIANTS list in fixture page').not.toBeNull()
+  expect(JSON.parse(list![1].replace(/'/g, '"'))).toEqual(ids)
+})
+
+test('checkpoint names are stable ASCII IDs that map to unique page elements', () => {
+  const elementIds = new Set<string>()
+  for (const [name, cp] of Object.entries(manifest.checkpoints)) {
+    expect(name).toMatch(/^[a-z][a-z0-9_]*$/)
+    expect(elementIds.has(cp.elementId)).toBe(false)
+    elementIds.add(cp.elementId)
+    expect(html.match(new RegExp(`id="${cp.elementId}"`, 'g')) ?? []).toHaveLength(1)
+  }
+})
+
+test('each broken variant names its defect and a divergence; working variants have none', () => {
+  for (const v of manifest.variants) {
+    const routes = Object.values(v.keyboard)
+    const broken = routes.some(r => r.outcome !== 'completed')
+    expect(broken).toBe(v.seededDefect !== null)
+    for (const r of routes) {
+      if (r.outcome === 'completed') expect(r.firstDivergence).toBeUndefined()
+      else expect(Object.keys(manifest.checkpoints)).toContain(r.firstDivergence)
+    }
+  }
+  expect(manifest.variants.filter(v => v.seededDefect === null).length).toBeGreaterThan(0)
+})
+
+test('page checkpoints resolve by role and accessible name in Chromium', async ({ page }) => {
+  await openVariant(page, 'repaired')
+  for (const name of ['topic_field', 'clear_button', 'submit_button']) {
+    const cp = manifest.checkpoints[name]
+    await expect(page.getByRole(cp.role as 'button', { name: cp.name })).toHaveAttribute('id', cp.elementId)
+  }
+  await expect(page.getByRole('status', { includeHidden: true, name: manifest.checkpoints.confirmation.name })).toHaveAttribute('id', 'done')
+})
+
+test('an unknown variant falls back to repaired and says so', async ({ page }) => {
+  await page.goto(fixtureUrl('no-such-variant'))
+  await expect(page.locator('html')).toHaveAttribute('data-variant', 'repaired')
+  await expect(page.getByText('unknown variant requested')).toBeVisible()
+})
