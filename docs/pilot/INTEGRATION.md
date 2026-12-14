@@ -2,6 +2,8 @@
 
 TaskKeys checks that one named task in your app can be finished with the keyboard alone, step by step, and that it ends in a visible confirmation. This guide sets up one journey as an **advisory** check for a two-week pilot. It is early, unreleased software: there is no npm package yet.
 
+Before you start, go through the [readiness checklist](READINESS.md).
+
 It does not test screen readers, visible focus styling, reading order or WCAG conformance. Keep your human keyboard review.
 
 ## What you need
