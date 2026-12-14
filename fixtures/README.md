@@ -22,3 +22,7 @@ npm run test:fixtures
 ```
 
 The keyboard specs use only `page.keyboard` and read-only focus checks; `policy.spec.ts` fails if they call click, fill, focus or similar shortcuts. Mouse calls live only in `mouse.spec.ts`, which shows each keyboard defect is keyboard-specific. Traces, screenshots and videos are off. This is a synthetic regression fixture: it does not show WCAG conformance or cover screen readers.
+
+## CI (TK-06 part 1)
+
+The `tests` workflow is read-only: `contents: read`, no secrets, no `pull_request_target`, actions pinned to commit SHAs, checkout without stored credentials, and nothing uploaded. Its job summary shows pass, fail and skip counts for the unit and Chromium suites and nothing else. `tests/unit/ci-policy.test.ts` fails if a workflow or `playwright.config.ts` drifts from these rules, and checks itself against planted unsafe examples.
