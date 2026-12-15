@@ -78,3 +78,43 @@ test('TK-10 ordinal outcome and assertion use the same cardinality guard',async(
     expect(badFinal.observation.outcome).not.toBe('seen')
   } finally {rmSync(root,{recursive:true,force:true})}
 })
+
+test('TK-10 transient Processing label recovers cardinality and reveals actual focus loss',async({context})=>{
+  const root=mkdtempSync(join(tmpdir(),'tk-ordinal-'))
+  try {
+    const html=fixture(8)+`<script>
+      const third=document.querySelectorAll('button')[2]
+      third.onclick=()=>{third.textContent='Processing…';third.blur();
+        setTimeout(()=>{third.textContent='Add to Cart';document.getElementById('result').textContent='Added item 3'},150)}
+    </script>`
+    writeFileSync(join(root,'catalog.html'),html)
+    const r=await runJourney(context,contract(),{...options,rootDir:root})
+    expect(r.observation.steps.at(-1)).toMatchObject({id:'add',result:'focus_mismatch',observed:'no_focus'})
+    expect(r.observation.outcome).toBe('not_reached')
+  } finally {rmSync(root,{recursive:true,force:true})}
+})
+
+test('TK-10 transient group cardinality can recover for focus, assertion and outcome',async({context})=>{
+  const root=mkdtempSync(join(tmpdir(),'tk-ordinal-'))
+  try {
+    const html=fixture(8)+`<script>
+      const third=document.querySelectorAll('button')[2]
+      third.onclick=()=>{
+        third.textContent='Processing…';
+        setTimeout(()=>{third.textContent='Add to Cart';},120);
+        setTimeout(()=>{const other=document.createElement('div');other.setAttribute('role','status');
+          other.textContent='Unrelated status';document.body.append(other);
+          document.getElementById('result').textContent='Added item 3';},270);
+      }
+    </script>`
+    writeFileSync(join(root,'catalog.html'),html)
+    const d=contract();d.checkpoints.result.ordinal={index:0,count:2}
+    d.steps[3].assertions=[{kind:'visible-text',checkpoint:'result',text:'Added item 3'}]
+    const withAssertion=await runJourney(context,d,{...options,rootDir:root})
+    expect(withAssertion.observation.steps.at(-1)?.result).toBe('passed')
+    expect(withAssertion.observation.outcome).toBe('seen')
+    d.steps[3].assertions=[]
+    const withOutcome=await runJourney(context,d,{...options,rootDir:root})
+    expect(withOutcome.observation.outcome).toBe('seen')
+  } finally {rmSync(root,{recursive:true,force:true})}
+})

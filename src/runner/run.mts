@@ -75,20 +75,26 @@ function ignorable(request: Request, prep: PreparedJourney): boolean {
 // Ordinal resolution is explicit and cardinality-guarded. Ordinary role/name
 // checkpoints retain strict uniqueness; never pick the first of a duplicate.
 async function resolveCheckpoint(page: Page, prep: PreparedJourney, id: string, deadline: number):
-  Promise<{ kind: 'target'; target: Locator } | { kind: 'absent' | 'ambiguous' }> {
+  Promise<{ kind: 'target'; target: Locator; cardinality?: { matches: Locator; count: number } } | { kind: 'absent' | 'ambiguous' | 'pending_ordinal' }> {
   const checkpoint = prep.journey.checkpoints[id]
   const matches = page.getByRole(checkpoint.role as Parameters<Page['getByRole']>[0],
     checkpoint.name === undefined ? {} : { name: checkpoint.name, exact: true })
   const count = await bounded(() => matches.count(), deadline)
   if (checkpoint.ordinal) {
-    if (count !== checkpoint.ordinal.count) return { kind: 'ambiguous' }
-    return { kind: 'target', target: matches.nth(checkpoint.ordinal.index) }
+    if (count !== checkpoint.ordinal.count) return { kind: 'pending_ordinal' }
+    return { kind: 'target', target: matches.nth(checkpoint.ordinal.index), cardinality: { matches, count: checkpoint.ordinal.count } }
   }
   if (count > 1) return { kind: 'ambiguous' }
   return count === 1 ? { kind: 'target', target: matches } : { kind: 'absent' }
 }
 
-type Probe = 'passed' | 'ambiguous' | 'wrong'
+// A locator is lazy: re-check an opted-in count after probing so a changing
+// group does not produce a pass merely because the initial count was right.
+async function cardinalityStillMatches(resolved: { cardinality?: { matches: Locator; count: number } }, deadline: number): Promise<boolean> {
+  return !resolved.cardinality || await bounded(() => resolved.cardinality!.matches.count(), deadline) === resolved.cardinality.count
+}
+
+type Probe = 'passed' | 'ambiguous' | 'pending_ordinal' | 'wrong'
 type CheckResult = { result: 'passed' | 'ambiguous' | 'timeout' } | { result: 'focus_mismatch'; observed: string } | { result: 'assertion_mismatch' }
 
 async function observeTarget(page: Page, prep: PreparedJourney, deadline: number): Promise<string> {
@@ -101,7 +107,8 @@ async function observeTarget(page: Page, prep: PreparedJourney, deadline: number
   const matching: string[] = []
   for (const id of prep.declared.checkpointIds) {
     const resolved = await resolveCheckpoint(page, prep, id, deadline)
-    if (resolved.kind === 'target' && await bounded(() => resolved.target.and(focused).count(), deadline) === 1) matching.push(id)
+    if (resolved.kind === 'target' && await bounded(() => resolved.target.and(focused).count(), deadline) === 1 &&
+        await cardinalityStillMatches(resolved, deadline)) matching.push(id)
     if (matching.length > 1) return 'undeclared'
   }
   return matching.length === 1 ? matching[0] : 'undeclared'
@@ -115,13 +122,25 @@ async function waitTick(deadline: number): Promise<void> {
 async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadline: number, guard: () => void): Promise<CheckResult> {
   let last: string | undefined
   let consecutive = 0
+  let ordinalPending = false
   while (remaining(deadline) > 0) {
     guard()
     try {
       const resolved = await resolveCheckpoint(page, prep, id, deadline)
       if (resolved.kind === 'ambiguous') return { result: 'ambiguous' }
+      if (resolved.kind === 'pending_ordinal') {
+        ordinalPending = true; last = undefined; consecutive = 0
+        await waitTick(deadline)
+        continue
+      }
+      ordinalPending = false
       if (resolved.kind === 'target' && await bounded(() => resolved.target.isVisible(), deadline) &&
           await bounded(() => resolved.target.and(page.locator(':focus')).count(), deadline) === 1) {
+        if (!await cardinalityStillMatches(resolved, deadline)) {
+          ordinalPending = true; last = undefined; consecutive = 0
+          await waitTick(deadline)
+          continue
+        }
         guard()
         return { result: 'passed' }
       }
@@ -135,6 +154,7 @@ async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadl
     }
   }
   guard()
+  if (ordinalPending) return { result: 'ambiguous' }
   return last !== undefined && consecutive >= 2
     ? { result: 'focus_mismatch', observed: last }
     : { result: 'timeout' }
@@ -142,28 +162,33 @@ async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadl
 
 async function probeAssertion(page: Page, prep: PreparedJourney, assertion: Assertion, deadline: number): Promise<Probe> {
   const resolved = await resolveCheckpoint(page, prep, assertion.checkpoint, deadline)
-  if (resolved.kind === 'ambiguous') return 'ambiguous'
+  if (resolved.kind === 'ambiguous' || resolved.kind === 'pending_ordinal') return resolved.kind
   if (resolved.kind === 'absent') return assertion.kind === 'hidden' ? 'passed' : 'wrong'
   if (resolved.kind !== 'target') return 'wrong'
   const { target } = resolved
+  const finish = async (probe: Probe): Promise<Probe> =>
+    await cardinalityStillMatches(resolved, deadline) ? probe : 'pending_ordinal'
   if (assertion.kind === 'hidden') {
-    return !await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong'
+    return finish(!await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong')
   }
-  if (!await bounded(() => target.isVisible(), deadline)) return 'wrong'
-  if (assertion.kind === 'visible') return 'passed'
+  if (!await bounded(() => target.isVisible(), deadline)) return finish('wrong')
+  if (assertion.kind === 'visible') return finish('passed')
   const text = await bounded(() => target.innerText({ timeout: Math.max(1, remaining(deadline)) }), deadline)
-  return normalText(text) === normalText(assertion.text) && await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong'
+  return finish(normalText(text) === normalText(assertion.text) && await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong')
 }
 
 async function waitForAssertion(page: Page, prep: PreparedJourney, assertion: Assertion, deadline: number, guard: () => void): Promise<CheckResult> {
   let misses = 0
+  let ordinalPending = false
   while (remaining(deadline) > 0) {
     guard()
     try {
       const result = await probeAssertion(page, prep, assertion, deadline)
       guard()
       if (result === 'passed' || result === 'ambiguous') return { result }
-      misses++
+      ordinalPending = result === 'pending_ordinal'
+      if (ordinalPending) misses = 0
+      else misses++
       await waitTick(deadline)
     } catch (error) {
       if (!timedOut(error)) throw error
@@ -171,6 +196,7 @@ async function waitForAssertion(page: Page, prep: PreparedJourney, assertion: As
     }
   }
   guard()
+  if (ordinalPending) return { result: 'ambiguous' }
   return misses >= 2 ? { result: 'assertion_mismatch' } : { result: 'timeout' }
 }
 
