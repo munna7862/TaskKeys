@@ -53,7 +53,7 @@
       "additionalProperties": false,
       "required": ["role"],
       "properties": {
-        "role": { "enum": ["button", "textbox", "dialog", "heading", "status", "alert", "link", "checkbox", "radio", "combobox", "listbox", "option", "tab", "tabpanel", "menuitem", "switch", "spinbutton", "slider", "searchbox"] },
+        "role": { "enum": ["button", "textbox", "dialog", "heading", "status", "alert", "link", "checkbox", "radio", "combobox", "listbox", "option", "tab", "tabpanel", "menuitem", "switch", "spinbutton", "slider", "searchbox", "live-region"] },
         "name": { "type": "string", "minLength": 1, "maxLength": 200 },
         "ordinal": {
           "type": "object",
@@ -82,7 +82,7 @@
           "additionalProperties": false,
           "required": ["kind", "checkpoint", "text"],
           "properties": {
-            "kind": { "const": "visible-text" },
+            "kind": { "enum": ["visible-text", "invalid-field", "live-text"] },
             "checkpoint": { "$ref": "#/$defs/id" },
             "text": { "type": "string", "minLength": 1, "maxLength": 512 }
           }
@@ -122,6 +122,7 @@
       "required": ["checkpoint", "text", "timeoutMs"],
       "properties": {
         "checkpoint": { "$ref": "#/$defs/id" },
+        "match": { "enum": ["visible-text", "live-text"] },
         "text": { "type": "string", "minLength": 1, "maxLength": 512 },
         "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 30000 }
       }
