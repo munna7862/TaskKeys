@@ -20,6 +20,7 @@ npm run test:unit                  # contract, classifier, report, CI policy and
 npx playwright install chromium
 npm run test:fixtures              # Chromium: fixtures, runner, outcomes, comparison, pilot example
 npm run ci:demo                    # writes the redacted demo report to ci-out/demo-report.md
+npm run build && npm run check:package   # builds dist/ and checks the would-be npm tarball (never publishes)
 ```
 
 To try it on your own app, start with the [pilot integration guide](docs/pilot/INTEGRATION.md). The original starter (`rule.test.mjs`, [demo.html](demo.html)) is kept for reference.
