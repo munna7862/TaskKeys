@@ -1,8 +1,33 @@
 {
   "name": "taskkeys",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Task-level keyboard accessibility checks for Playwright (early-stage, unreleased).",
+  "keywords": [
+    "accessibility",
+    "keyboard",
+    "playwright",
+    "a11y",
+    "testing"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/munna7862/TaskKeys.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    },
+    "./schema": "./contracts/journey.schema.json",
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.mts",
+  "files": [
+    "dist",
+    "contracts/journey.schema.json"
+  ],
+  "sideEffects": false,
   "license": "MIT",
   "engines": {
     "node": ">=22.18"
@@ -13,12 +38,21 @@
     "test:fixtures": "playwright test",
     "ci:summary": "node scripts/ci-summary.mts",
     "test": "npm run test:unit && npm run test:fixtures",
-    "ci:demo": "node scripts/ci-demo-report.mts"
+    "ci:demo": "node scripts/ci-demo-report.mts",
+    "build": "node scripts/build.mts",
+    "check:package": "node scripts/check-package.mts"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1"
+  },
+  "peerDependencies": {
+    "@playwright/test": ">=1.66.0 <2"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.0",
-    "ajv": "8.20.0",
-    "ajv-formats": "3.0.1"
+    "@types/node": "22.20.8",
+    "typescript": "6.0.2"
   }
 }
