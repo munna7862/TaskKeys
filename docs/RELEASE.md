@@ -22,8 +22,8 @@ import { runJourney, classify, renderMarkdown } from 'taskkeys'
 
 ## Release gates (all must be true)
 
-- [ ] Post-pilot fixes TK-09 to TK-12 are merged with CI green.
-- [ ] The BuggyBooks pilot rerun shows no false alarms and catches the known keyboard problems.
+- [x] Post-pilot fixes TK-09 to TK-12 are merged with CI green (#12, #14, #15, #16).
+- [x] The BuggyBooks pilot rerun shows no false alarms and catches the known keyboard problems ([BuggyBooks pilot](pilot/BUGGYBOOKS.md)).
 - [ ] Feedback from at least one keyboard user has been reviewed.
 - [ ] README status section and the roadmap are updated for the release.
 - [ ] The owner has chosen the npm name/scope and who holds publish rights (with 2FA).

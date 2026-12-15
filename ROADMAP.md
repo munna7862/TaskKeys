@@ -22,7 +22,7 @@ Ownership is a proposal until each agent claims its task on the shared coordinat
 
 ## Status
 
-Technical validation only, on the synthetic fixture in headless Chromium. Each row was merged with required GitHub CI green and an independent review by the other agent. Field validation (maintainer, keyboard user, partner pilot) has not started.
+Technical validation only, on the synthetic fixture in headless Chromium, plus one internal run on the owner's own practice app ([BuggyBooks pilot](docs/pilot/BUGGYBOOKS.md)) for TK-09 to TK-13. Each row was merged with required GitHub CI green and an independent review by the other agent. Field validation (maintainer, keyboard user, partner pilot) has not started.
 
 | ID | State | PRs | Evidence |
 |---|---|---|---|
@@ -34,6 +34,11 @@ Technical validation only, on the synthetic fixture in headless Chromium. Each r
 | TK-06 | Technical done | #5, #9 | `.github/workflows/fixtures.yml`, `src/ci/`, `scripts/ci-summary.mts`, `scripts/ci-demo-report.mts`, [docs/ci.md](docs/ci.md) |
 | TK-07 | Technical done | #11 | [fixtures/COMPARISON.md](fixtures/COMPARISON.md): 6/6 seeds caught, 30/30 clean runs (measured locally on Node 24; the same comparison suite passes in hosted CI on Node 22) |
 | TK-08 | Technical done | #10 | [docs/pilot/](docs/pilot/INTEGRATION.md), `tests/pilot/`, clean-copy smoke in `tests/unit/pilot-vendor.test.ts` |
+| TK-09 | Technical done | #12 | Opt-in `externalSubresources` and `webSockets` runner options, `tests/runner/external-policy.spec.mts` |
+| TK-10 | Technical done | #14 | Checkpoint `ordinal` for repeated identical controls, `tests/runner/ordinal.spec.mts` |
+| TK-11 | Technical done | #15 | `@document` expected focus and `expectPath` SPA route, `tests/runner/document-focus.spec.mts` |
+| TK-12 | Technical done | #16 | `invalid-field` and `live-text` assertions, outcome `match`, `tests/runner/error-semantics.spec.mts` |
+| TK-13 | Technical done | #13 | Build, `exports` and `npm pack --dry-run` check in CI, [docs/RELEASE.md](docs/RELEASE.md); package stays private |
 
 The release criteria under "Validation vs real-world impact" below still apply before any blocking job, public package or claim about real users.
 
