@@ -97,7 +97,8 @@
         "id": { "$ref": "#/$defs/id" },
         "kind": { "const": "press" },
         "key": { "enum": ["Tab", "Shift+Tab", "Enter", "Escape", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Backspace", "Delete"] },
-        "expectFocus": { "$ref": "#/$defs/id" },
+        "expectFocus": { "oneOf": [{ "$ref": "#/$defs/id" }, { "const": "@document" }] },
+        "expectPath": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^/(?:[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?)?$" },
         "timeoutMs": { "type": "integer", "minimum": 50, "maximum": 30000 },
         "assertions": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/assertion" } }
       }

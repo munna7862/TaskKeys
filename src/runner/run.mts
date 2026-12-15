@@ -119,13 +119,39 @@ async function waitTick(deadline: number): Promise<void> {
   if (ms > 0) await new Promise<void>(resolve => setTimeout(resolve, ms))
 }
 
-async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadline: number, guard: () => void): Promise<CheckResult> {
+async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadline: number, guard: () => void, routeReady: () => boolean = () => true): Promise<CheckResult> {
   let last: string | undefined
   let consecutive = 0
   let ordinalPending = false
   while (remaining(deadline) > 0) {
     guard()
     try {
+      if (!routeReady()) {
+        last = undefined; consecutive = 0; ordinalPending = false
+        await waitTick(deadline)
+        continue
+      }
+      if (id === '@document') {
+        const state = await bounded(() => page.evaluate(() => {
+          if (!document.hasFocus()) return 'lost'
+          const element = document.activeElement
+          return element === document.body || element === document.documentElement ? 'document' : 'element'
+        }), deadline)
+        if (state === 'document') {
+          guard()
+          return { result: 'passed' }
+        }
+        // A lost browser/window is not proof of a focused document or a barrier.
+        if (state === 'lost') { last = undefined; consecutive = 0 }
+        else {
+          const observed = await observeTarget(page, prep, deadline)
+          if (observed === 'no_focus') { last = undefined; consecutive = 0 }
+          else if (observed === last) consecutive++
+          else { last = observed; consecutive = 1 }
+        }
+        await waitTick(deadline)
+        continue
+      }
       const resolved = await resolveCheckpoint(page, prep, id, deadline)
       if (resolved.kind === 'ambiguous') return { result: 'ambiguous' }
       if (resolved.kind === 'pending_ordinal') {
@@ -240,6 +266,23 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   let blocked = false
   let navigated = false
   let initialized = false
+  let currentDocument = prep.url
+  let expectedRoute: URL | undefined
+  // The one declared route may be reached only during its press. Once reached,
+  // returning to the previous path is also unexpected; hashes remain same-document.
+  const inspectDocument = (actual: URL): boolean => {
+    if (sameDocument(actual, currentDocument)) return true
+    if (expectedRoute && sameDocument(actual, expectedRoute)) {
+      currentDocument = expectedRoute
+      return true
+    }
+    return false
+  }
+  const routeReady = () => !expectedRoute || sameDocument(currentDocument, expectedRoute)
+  const isTransitionNavigation = (request: Request) => {
+    if (!expectedRoute || !initialized || !page || !request.isNavigationRequest()) return false
+    try { return request.frame() === page.mainFrame() } catch { return true }
+  }
   let registration: Promise<unknown> | undefined
   let creating: Promise<Page> | undefined
   const popups: Page[] = []
@@ -247,7 +290,11 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   const onRoute = async (route: Route) => {
     try {
       const request = route.request()
-      if (!allowedRequest(request.url(), prep)) {
+      if (isTransitionNavigation(request)) {
+        // An opted-in SPA route changes history, not the underlying document.
+        blocked = true
+        await route.abort()
+      } else if (!allowedRequest(request.url(), prep)) {
         // TK-09: an ignored external subresource is aborted before it is sent;
         // navigations (main frame, frames) still void the run.
         if (!ignorable(request, prep)) blocked = true
@@ -258,12 +305,12 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   // Observe redirects as well as routed initial requests; routing is a test
   // guard, not an egress firewall (redirects/service workers are platform-dependent).
   const onRequest = (request: Request) => {
-    if (!allowedRequest(request.url(), prep) && !ignorable(request, prep)) blocked = true
+    if (isTransitionNavigation(request) || (!allowedRequest(request.url(), prep) && !ignorable(request, prep))) blocked = true
   }
   const guard = () => {
     if (blocked || navigated) throw new NavigationChanged()
     if (page?.isClosed()) throw new Error('closed')
-    if (initialized && page && !sameDocument(new URL(page.url()), prep.url)) throw new NavigationChanged()
+    if (initialized && page && !inspectDocument(new URL(page.url()))) throw new NavigationChanged()
   }
   try {
     registration = context.route('**/*', onRoute)
@@ -286,7 +333,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
     }), deadline)
     activePage.on('framenavigated', frame => {
       if (initialized && frame === activePage.mainFrame()) {
-        try { if (!sameDocument(new URL(frame.url()), prep.url)) navigated = true }
+        try { if (!inspectDocument(new URL(frame.url()))) navigated = true }
         catch { navigated = true }
       }
     })
@@ -310,9 +357,12 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
             // Focus is verified before typing; never force focus.
             await bounded(() => activePage.keyboard.type(prep.tokenValues.get(step.token)!), stepDeadline)
           }
-        } else await bounded(() => activePage.keyboard.press(step.key), stepDeadline)
+        } else {
+          if (step.expectPath !== undefined) expectedRoute = new URL(step.expectPath, prep.url.origin)
+          await bounded(() => activePage.keyboard.press(step.key), stepDeadline)
+        }
         guard()
-        if (check.result === 'passed') check = await waitForFocus(activePage, prep, step.expectFocus, stepDeadline, guard)
+        if (check.result === 'passed') check = await waitForFocus(activePage, prep, step.expectFocus, stepDeadline, guard, routeReady)
         stepObservation = { id: step.id, result: check.result, elapsedMs: 0, ...(check.result === 'focus_mismatch' ? { observed: check.observed } : {}) }
         if (check.result === 'passed') {
           for (const [i, assertion] of (step.assertions ?? []).entries()) {
@@ -327,6 +377,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
       } catch (error) {
         stepObservation = { id:step.id, result: error instanceof NavigationChanged ? 'navigated' : timedOut(error) ? 'timeout' : 'browser_error', elapsedMs:0 }
       }
+      expectedRoute = undefined
       stepObservation.elapsedMs = elapsed(stepStart)
       observation.steps.push(stepObservation)
       if (stepObservation.result !== 'passed') return result()

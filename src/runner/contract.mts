@@ -12,7 +12,7 @@ export type Assertion =
   | { kind: 'hidden'; checkpoint: string }
   | { kind: 'visible-text'; checkpoint: string; text: string }
 type CommonStep = { id: string; expectFocus: string; timeoutMs: number; assertions?: Assertion[] }
-export type Step = CommonStep & ({ kind: 'press'; key: string } | { kind: 'type'; token: string })
+export type Step = CommonStep & ({ kind: 'press'; key: string; expectPath?: string } | { kind: 'type'; token: string })
 export type Journey = {
   version: '0.1'
   id: string
@@ -149,7 +149,10 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
     // Relaxations exist for real owned apps only; local fixtures stay fully offline.
     if (journey.start.kind !== 'owned-app' && (externalSubresources !== 'fail' || webSockets !== 'fail')) return invalid()
     const declared = { id: journey.id, stepIds, checkpointIds }
-    if (journey.steps.some(step => !hasCheckpoint(step.expectFocus) || (step.assertions ?? []).some(a => !hasCheckpoint(a.checkpoint)))) return invalid()
+    if (journey.steps.some(step =>
+      (!(step.kind === 'press' && step.expectFocus === '@document') && !hasCheckpoint(step.expectFocus)) ||
+      (step.assertions ?? []).some(a => !hasCheckpoint(a.checkpoint)))) return invalid()
+    if (journey.start.kind !== 'owned-app' && journey.steps.some(step => step.kind === 'press' && step.expectPath !== undefined)) return invalid()
     const tokenValues = new Map<string, string>()
     for (const step of journey.steps) {
       if (step.kind === 'type' && !tokenValues.has(step.token)) {
@@ -177,6 +180,16 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
         origins.add(origin)
       }
       if (!origins.has(url.origin)) return invalid()
+      let declaredPath = url.pathname
+      for (const step of journey.steps) {
+        if (step.kind !== 'press' || step.expectPath === undefined) continue
+        // Schema restricts paths to canonical ASCII segments; a transition
+        // must declare a different pathname, not simply bless the current one.
+        const target = new URL(step.expectPath, url.origin)
+        if (target.origin !== url.origin || target.pathname !== step.expectPath ||
+            target.search || target.hash || target.pathname === declaredPath) return invalid()
+        declaredPath = target.pathname
+      }
     }
     return {
       ok: true,
