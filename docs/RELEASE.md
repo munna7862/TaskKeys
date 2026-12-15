@@ -31,7 +31,7 @@ import { runJourney, classify, renderMarkdown } from 'taskkeys'
 ## Publishing (owner only, by hand)
 
 1. Bump `version` in `package.json` if needed and update the changelog in the release PR.
-2. Remove `"private": true` in that same PR, merge it with CI green.
+2. In that same owner-approved PR, remove `"private": true` **and** change the `pkg.private` assertion in `scripts/check-package.mts`, which deliberately fails while the package is publishable. Merge it only with the owner's review and CI green.
 3. On a clean checkout of `main`: `npm ci && npm run build && npm run check:package`.
 4. Look at `npm pack --dry-run` one more time, then publish from your own machine.
 
