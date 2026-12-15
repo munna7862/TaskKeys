@@ -28,7 +28,25 @@ export type PrepareOptions = {
   tokens: Readonly<Record<string, string>>
   allowedOrigins?: readonly string[]
   comparisonKey?: string
+  /**
+   * TK-09, owned-app journeys only. What to do with an http(s) subresource
+   * (image, font, stylesheet, script, fetch) requested directly from an origin
+   * outside the allowed origins. 'fail' (default) voids the run. 'ignore'
+   * aborts it at the route and lets the run continue. Off-origin navigations,
+   * frames, popups, other schemes and any redirect that leaves the allowed
+   * origins always void the run. Routing is a test guard, not an egress
+   * firewall: a redirect hop may already have been sent when it is seen.
+   */
+  externalSubresources?: ExternalSubresources
+  /**
+   * TK-09, owned-app journeys only. 'fail' (default) voids the run on any WebSocket. 'allowed-origins'
+   * lets a WebSocket through when its http(s) origin is an allowed origin
+   * (for example a dev server's live reload or the app's own socket.io).
+   */
+  webSockets?: WebSocketPolicy
 }
+export type ExternalSubresources = 'fail' | 'ignore'
+export type WebSocketPolicy = 'fail' | 'allowed-origins'
 export type PreparedJourney = {
   journey: Journey
   declared: DeclaredJourney
@@ -36,6 +54,8 @@ export type PreparedJourney = {
   origins: ReadonlySet<string>
   tokenValues: ReadonlyMap<string, string>
   comparisonKey?: string
+  externalSubresources: ExternalSubresources
+  webSockets: WebSocketPolicy
 }
 export type PrepareResult =
   | { ok: true; value: PreparedJourney }
@@ -120,6 +140,13 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
     const hasCheckpoint = (id: string) => Object.hasOwn(journey.checkpoints, id)
     if (new Set(stepIds).size !== stepIds.length || !hasCheckpoint(journey.outcome.checkpoint)) return invalid()
     if (options.comparisonKey !== undefined && !INTERNAL_KEY.test(options.comparisonKey)) return invalid()
+    // Strict: only an absent option means the default; null or any other value is invalid.
+    const externalSubresources = options.externalSubresources === undefined ? 'fail' : options.externalSubresources
+    const webSockets = options.webSockets === undefined ? 'fail' : options.webSockets
+    if (externalSubresources !== 'fail' && externalSubresources !== 'ignore') return invalid()
+    if (webSockets !== 'fail' && webSockets !== 'allowed-origins') return invalid()
+    // Relaxations exist for real owned apps only; local fixtures stay fully offline.
+    if (journey.start.kind !== 'owned-app' && (externalSubresources !== 'fail' || webSockets !== 'fail')) return invalid()
     const declared = { id: journey.id, stepIds, checkpointIds }
     if (journey.steps.some(step => !hasCheckpoint(step.expectFocus) || (step.assertions ?? []).some(a => !hasCheckpoint(a.checkpoint)))) return invalid()
     const tokenValues = new Map<string, string>()
@@ -152,7 +179,7 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
     }
     return {
       ok: true,
-      value: { journey, declared, url, origins, tokenValues, ...(options.comparisonKey === undefined ? {} : { comparisonKey: options.comparisonKey }) },
+      value: { journey, declared, url, origins, tokenValues, externalSubresources, webSockets, ...(options.comparisonKey === undefined ? {} : { comparisonKey: options.comparisonKey }) },
     }
   } catch { return invalid() }
 }
