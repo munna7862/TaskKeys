@@ -54,7 +54,16 @@
       "required": ["role"],
       "properties": {
         "role": { "enum": ["button", "textbox", "dialog", "heading", "status", "alert", "link", "checkbox", "radio", "combobox", "listbox", "option", "tab", "tabpanel", "menuitem", "switch", "spinbutton", "slider", "searchbox"] },
-        "name": { "type": "string", "minLength": 1, "maxLength": 200 }
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "ordinal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["index", "count"],
+          "properties": {
+            "index": { "type": "integer", "minimum": 0, "maximum": 127 },
+            "count": { "type": "integer", "minimum": 1, "maximum": 128 }
+          }
+        }
       }
     },
     "assertion": {

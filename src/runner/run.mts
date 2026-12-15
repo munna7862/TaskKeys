@@ -72,9 +72,20 @@ function ignorable(request: Request, prep: PreparedJourney): boolean {
   } catch { return false }
 }
 
-function locator(page: Page, prep: PreparedJourney, id: string): Locator {
+// Ordinal resolution is explicit and cardinality-guarded. Ordinary role/name
+// checkpoints retain strict uniqueness; never pick the first of a duplicate.
+async function resolveCheckpoint(page: Page, prep: PreparedJourney, id: string, deadline: number):
+  Promise<{ kind: 'target'; target: Locator } | { kind: 'absent' | 'ambiguous' }> {
   const checkpoint = prep.journey.checkpoints[id]
-  return page.getByRole(checkpoint.role as Parameters<Page['getByRole']>[0], checkpoint.name === undefined ? {} : { name: checkpoint.name, exact: true })
+  const matches = page.getByRole(checkpoint.role as Parameters<Page['getByRole']>[0],
+    checkpoint.name === undefined ? {} : { name: checkpoint.name, exact: true })
+  const count = await bounded(() => matches.count(), deadline)
+  if (checkpoint.ordinal) {
+    if (count !== checkpoint.ordinal.count) return { kind: 'ambiguous' }
+    return { kind: 'target', target: matches.nth(checkpoint.ordinal.index) }
+  }
+  if (count > 1) return { kind: 'ambiguous' }
+  return count === 1 ? { kind: 'target', target: matches } : { kind: 'absent' }
 }
 
 type Probe = 'passed' | 'ambiguous' | 'wrong'
@@ -89,7 +100,8 @@ async function observeTarget(page: Page, prep: PreparedJourney, deadline: number
   const focused = page.locator(':focus')
   const matching: string[] = []
   for (const id of prep.declared.checkpointIds) {
-    if (await bounded(() => locator(page, prep, id).and(focused).count(), deadline) === 1) matching.push(id)
+    const resolved = await resolveCheckpoint(page, prep, id, deadline)
+    if (resolved.kind === 'target' && await bounded(() => resolved.target.and(focused).count(), deadline) === 1) matching.push(id)
     if (matching.length > 1) return 'undeclared'
   }
   return matching.length === 1 ? matching[0] : 'undeclared'
@@ -106,11 +118,10 @@ async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadl
   while (remaining(deadline) > 0) {
     guard()
     try {
-      const target = locator(page, prep, id)
-      const count = await bounded(() => target.count(), deadline)
-      if (count > 1) return { result: 'ambiguous' }
-      if (count === 1 && await bounded(() => target.isVisible(), deadline) &&
-          await bounded(() => target.and(page.locator(':focus')).count(), deadline) === 1) {
+      const resolved = await resolveCheckpoint(page, prep, id, deadline)
+      if (resolved.kind === 'ambiguous') return { result: 'ambiguous' }
+      if (resolved.kind === 'target' && await bounded(() => resolved.target.isVisible(), deadline) &&
+          await bounded(() => resolved.target.and(page.locator(':focus')).count(), deadline) === 1) {
         guard()
         return { result: 'passed' }
       }
@@ -130,13 +141,15 @@ async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadl
 }
 
 async function probeAssertion(page: Page, prep: PreparedJourney, assertion: Assertion, deadline: number): Promise<Probe> {
-  const target = locator(page, prep, assertion.checkpoint)
-  const count = await bounded(() => target.count(), deadline)
-  if (count > 1) return 'ambiguous'
+  const resolved = await resolveCheckpoint(page, prep, assertion.checkpoint, deadline)
+  if (resolved.kind === 'ambiguous') return 'ambiguous'
+  if (resolved.kind === 'absent') return assertion.kind === 'hidden' ? 'passed' : 'wrong'
+  if (resolved.kind !== 'target') return 'wrong'
+  const { target } = resolved
   if (assertion.kind === 'hidden') {
-    return count === 0 || !await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong'
+    return !await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong'
   }
-  if (count !== 1 || !await bounded(() => target.isVisible(), deadline)) return 'wrong'
+  if (!await bounded(() => target.isVisible(), deadline)) return 'wrong'
   if (assertion.kind === 'visible') return 'passed'
   const text = await bounded(() => target.innerText({ timeout: Math.max(1, remaining(deadline)) }), deadline)
   return normalText(text) === normalText(assertion.text) && await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong'

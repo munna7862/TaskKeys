@@ -6,7 +6,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import type { FormatsPlugin } from 'ajv-formats'
 const addFormats = createRequire(import.meta.url)('ajv-formats') as FormatsPlugin
 
-export type Checkpoint = { role: string; name?: string }
+export type Checkpoint = { role: string; name?: string; ordinal?: { index: number; count: number } }
 export type Assertion =
   | { kind: 'visible'; checkpoint: string }
   | { kind: 'hidden'; checkpoint: string }
@@ -139,6 +139,7 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
     const checkpointIds = Object.keys(journey.checkpoints)
     const hasCheckpoint = (id: string) => Object.hasOwn(journey.checkpoints, id)
     if (new Set(stepIds).size !== stepIds.length || !hasCheckpoint(journey.outcome.checkpoint)) return invalid()
+    if (Object.values(journey.checkpoints).some(c => c.ordinal !== undefined && c.ordinal.index >= c.ordinal.count)) return invalid()
     if (options.comparisonKey !== undefined && !INTERNAL_KEY.test(options.comparisonKey)) return invalid()
     // Strict: only an absent option means the default; null or any other value is invalid.
     const externalSubresources = options.externalSubresources === undefined ? 'fail' : options.externalSubresources
