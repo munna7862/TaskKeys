@@ -194,7 +194,8 @@ async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadl
 async function probeLiveText(page: Page, prep: PreparedJourney, id: string, text: string, deadline: number): Promise<Probe> {
   const role = prep.journey.checkpoints[id].role
   const regions = role === 'live-region'
-    ? page.locator('[aria-live="polite"],[aria-live="assertive"]')
+    // ARIA token values are case-insensitive in browsers.
+    ? page.locator('[aria-live="polite" i],[aria-live="assertive" i]')
     : page.getByRole(role as 'status' | 'alert')
   return bounded(() => regions.evaluateAll((elements, expected) => {
     if (elements.length > 128) return 'ambiguous' as const
@@ -211,15 +212,20 @@ async function probeLiveText(page: Page, prep: PreparedJourney, id: string, text
 }
 
 // The selected field must be explicitly invalid and associated with a real,
-// visible description whose normalized rendered text matches exactly. Unlinked
-// text, duplicate IDs and hidden descriptions do not prove the association.
+// visible description or error message (aria-describedby or aria-errormessage,
+// TK-15) whose normalized rendered text matches exactly. Unlinked text,
+// duplicate IDs and hidden descriptions do not prove the association.
 async function probeInvalidField(target: Locator, expected: string, deadline: number): Promise<boolean> {
   return bounded(() => target.evaluate((field, text) => {
     if (field.getAttribute('aria-invalid')?.trim().toLowerCase() !== 'true') return false
-    const raw = field.getAttribute('aria-describedby')
-    if (!raw || raw.length > 2048) return false
-    const ids = raw.trim().split(/\s+/u)
-    if (ids.length > 64) return false
+    const ids: string[] = []
+    for (const name of ['aria-describedby', 'aria-errormessage']) {
+      const raw = field.getAttribute(name)
+      if (!raw) continue
+      if (raw.length > 2048) return false
+      ids.push(...raw.trim().split(/\s+/u))
+    }
+    if (ids.length === 0 || ids.length > 64) return false
     const root = field.getRootNode()
     if (!(root instanceof Document || root instanceof ShadowRoot)) return false
     const normalize = (s: string) => s.trim().replace(/\s+/gu, ' ')

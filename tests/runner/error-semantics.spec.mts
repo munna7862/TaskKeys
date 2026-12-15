@@ -85,3 +85,23 @@ test('TK-12 generic live marker is never considered in observed focus identity',
   const r=await run(context,fixture(defaultField,defaultDesc,'<div aria-live="polite">City is required</div>'),d)
   expect(r.observation.steps[0]).toMatchObject({result:'focus_mismatch',observed:'validate'})
 })
+test('TK-15 aria-errormessage on an invalid field is an accepted error link, under the same rules',async({context})=>{
+  const good=await run(context,fixture('aria-invalid="true" aria-errormessage="city-error"',defaultDesc,defaultLive))
+  expect(good.observation.steps.map(s=>s.result)).toEqual(['passed','passed'])
+  for(const [attrs,desc] of [
+    ['aria-errormessage="city-error"',defaultDesc],
+    ['aria-invalid="false" aria-errormessage="city-error"',defaultDesc],
+    ['aria-invalid="true" aria-errormessage="missing"',defaultDesc],
+    ['aria-invalid="true" aria-errormessage="city-error"','<span id="city-error" hidden>City is required</span>'],
+    ['aria-invalid="true" aria-errormessage="city-error"',defaultDesc+defaultDesc],
+  ]){
+    const r=await run(context,fixture(attrs,desc,defaultLive))
+    expect(r.observation.steps.at(-1),attrs).toMatchObject({result:'assertion_mismatch',assertionIndex:1,expected:'city'})
+  }
+})
+test('TK-15 aria-live values match regardless of letter case; off in any case stays excluded',async({context})=>{
+  const good=await run(context,fixture(defaultField,defaultDesc,'<div aria-live="Assertive">City is required</div>'),contract('live-region'))
+  expect(good.observation.outcome).toBe('seen')
+  const off=await run(context,fixture(defaultField,defaultDesc,'<div role="status" aria-live="OFF">City is required</div>'),contract('status'))
+  expect(off.observation.steps.at(-1)).toMatchObject({result:'assertion_mismatch',assertionIndex:2,expected:'message'})
+})
