@@ -68,6 +68,15 @@ test('apply_submit is keyboard-completable', async ({ browser }) => {
 })
 ```
 
+### Apps that load outside fonts or open live connections
+
+By default a run stops as inconclusive the moment the page requests anything outside `allowedOrigins` or opens any WebSocket. Many real apps do both (web fonts, image CDNs, a dev server's live reload, socket.io). Two opt-in options let such an app run:
+
+- `externalSubresources: 'ignore'`: an image, font, stylesheet, script or fetch outside `allowedOrigins` is aborted before it is sent, and the run carries on. An off-origin page load, frame or popup still stops the run.
+- `webSockets: 'allowed-origins'`: a WebSocket to one of `allowedOrigins` (for example `ws://127.0.0.1:5173` for Vite, or your API's socket.io) is let through. Any other WebSocket still stops the run.
+
+Both default to `'fail'`. Turn on only what your page needs, and note that an aborted font or image can change layout, so check the result by hand once.
+
 This is the exact test that TaskKeys' own CI runs against its demo (`tests/pilot/partner-example.spec.mts`). Import `runJourney`, `classify` and `renderMarkdown` from your copy of `src/runner/run.mts`, `src/result/classify.ts` and `src/report/render.ts`.
 
 The printed report holds only the journey ID, a status, a reason code, a step ID, a checkpoint ID and a time. It never contains the typed value, URLs or page text. It does end up in your CI logs, which your CI keeps under its own retention policy, so another reason to keep IDs non-sensitive.

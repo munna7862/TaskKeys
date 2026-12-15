@@ -63,3 +63,14 @@ test('owned app requires a canonical explicit origin and no credentials', () => 
   input.start.url='http://synthetic:secret@127.0.0.1:9000/form'
   assert.deepEqual(prepareJourney(input,{...options(),allowedOrigins:['http://127.0.0.1:9000']}),{ok:false,reason:'invalid_contract'})
 })
+test('TK-09 external subresource and WebSocket policies default to fail and reject unknown values', () => {
+  const input=fixture();input.start={kind:'owned-app',url:'http://127.0.0.1:9000/form'}
+  const base={...options(),allowedOrigins:['http://127.0.0.1:9000']}
+  const plain=prepareJourney(input,base)
+  assert.ok(plain.ok);assert.equal(plain.value.externalSubresources,'fail');assert.equal(plain.value.webSockets,'fail')
+  const relaxed=prepareJourney(input,{...base,externalSubresources:'ignore',webSockets:'allowed-origins'})
+  assert.ok(relaxed.ok);assert.equal(relaxed.value.externalSubresources,'ignore');assert.equal(relaxed.value.webSockets,'allowed-origins')
+  for(const bad of [{externalSubresources:'allow'},{webSockets:'all'},{webSockets:true}]){
+    assert.deepEqual(prepareJourney(input,{...base,...bad} as never),{ok:false,reason:'invalid_contract'})
+  }
+})

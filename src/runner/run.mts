@@ -48,6 +48,16 @@ function allowedRequest(url: string, prep: PreparedJourney): boolean {
   } catch { return false }
 }
 
+/** http(s) origin a ws(s) URL would share; undefined for anything else. */
+export function webSocketOrigin(url: string): string | undefined {
+  try {
+    const u = new URL(url)
+    if (u.protocol !== 'ws:' && u.protocol !== 'wss:') return
+    if (u.username || u.password) return
+    return `${u.protocol === 'wss:' ? 'https:' : 'http:'}//${u.host}`
+  } catch { return }
+}
+
 function locator(page: Page, prep: PreparedJourney, id: string): Locator {
   const checkpoint = prep.journey.checkpoints[id]
   return page.getByRole(checkpoint.role as Parameters<Page['getByRole']>[0], checkpoint.name === undefined ? {} : { name: checkpoint.name, exact: true })
@@ -183,8 +193,11 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   const popup = (newPage: Page) => { popups.push(newPage); navigated = true }
   const onRoute = async (route: Route) => {
     try {
-      if (!allowedRequest(route.request().url(), prep)) {
-        blocked = true
+      const request = route.request()
+      if (!allowedRequest(request.url(), prep)) {
+        // TK-09: an ignored external subresource is aborted before it is sent;
+        // navigations (main frame, frames) still void the run.
+        if (prep.externalSubresources === 'fail' || request.isNavigationRequest()) blocked = true
         await route.abort()
       } else await route.continue()
     } catch { /* in-flight request may close with its page */ }
@@ -192,7 +205,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   // Observe redirects as well as routed initial requests; routing is a test
   // guard, not an egress firewall (redirects/service workers are platform-dependent).
   const onRequest = (request: Request) => {
-    if (!allowedRequest(request.url(), prep)) blocked = true
+    if (!allowedRequest(request.url(), prep) && (prep.externalSubresources === 'fail' || request.isNavigationRequest())) blocked = true
   }
   const guard = () => {
     if (blocked || navigated) throw new NavigationChanged()
@@ -207,8 +220,17 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
     const activePage = page
     context.on('page', popup)
     context.on('request', onRequest)
-    // v0.1 journeys are single-document interactions, not WebSocket sessions.
-    await bounded(() => activePage.routeWebSocket('**/*', async socket => { blocked = true; try { await socket.close() } catch { /* page may already be closing */ } }), deadline)
+    // v0.1 journeys are single-document interactions. By default no WebSocket
+    // may open; TK-09 lets one through only to an allowed origin, on opt-in.
+    await bounded(() => activePage.routeWebSocket('**/*', async socket => {
+      const origin = webSocketOrigin(socket.url())
+      if (prep.webSockets === 'allowed-origins' && origin !== undefined && prep.origins.has(origin)) {
+        try { socket.connectToServer() } catch { /* page may already be closing */ }
+        return
+      }
+      blocked = true
+      try { await socket.close() } catch { /* page may already be closing */ }
+    }), deadline)
     activePage.on('framenavigated', frame => {
       if (initialized && frame === activePage.mainFrame()) {
         try { if (!sameDocument(new URL(frame.url()), prep.url)) navigated = true }

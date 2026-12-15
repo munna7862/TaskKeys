@@ -28,7 +28,22 @@ export type PrepareOptions = {
   tokens: Readonly<Record<string, string>>
   allowedOrigins?: readonly string[]
   comparisonKey?: string
+  /**
+   * TK-09. What to do with a subresource (image, font, stylesheet, script, fetch)
+   * outside the allowed origins. 'fail' (default) voids the run. 'ignore' aborts
+   * it before it is sent and lets the run continue. Off-origin navigations,
+   * frames and popups always void the run.
+   */
+  externalSubresources?: ExternalSubresources
+  /**
+   * TK-09. 'fail' (default) voids the run on any WebSocket. 'allowed-origins'
+   * lets a WebSocket through when its http(s) origin is an allowed origin
+   * (for example a dev server's live reload or the app's own socket.io).
+   */
+  webSockets?: WebSocketPolicy
 }
+export type ExternalSubresources = 'fail' | 'ignore'
+export type WebSocketPolicy = 'fail' | 'allowed-origins'
 export type PreparedJourney = {
   journey: Journey
   declared: DeclaredJourney
@@ -36,6 +51,8 @@ export type PreparedJourney = {
   origins: ReadonlySet<string>
   tokenValues: ReadonlyMap<string, string>
   comparisonKey?: string
+  externalSubresources: ExternalSubresources
+  webSockets: WebSocketPolicy
 }
 export type PrepareResult =
   | { ok: true; value: PreparedJourney }
@@ -120,6 +137,10 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
     const hasCheckpoint = (id: string) => Object.hasOwn(journey.checkpoints, id)
     if (new Set(stepIds).size !== stepIds.length || !hasCheckpoint(journey.outcome.checkpoint)) return invalid()
     if (options.comparisonKey !== undefined && !INTERNAL_KEY.test(options.comparisonKey)) return invalid()
+    const externalSubresources = options.externalSubresources ?? 'fail'
+    const webSockets = options.webSockets ?? 'fail'
+    if (externalSubresources !== 'fail' && externalSubresources !== 'ignore') return invalid()
+    if (webSockets !== 'fail' && webSockets !== 'allowed-origins') return invalid()
     const declared = { id: journey.id, stepIds, checkpointIds }
     if (journey.steps.some(step => !hasCheckpoint(step.expectFocus) || (step.assertions ?? []).some(a => !hasCheckpoint(a.checkpoint)))) return invalid()
     const tokenValues = new Map<string, string>()
@@ -152,7 +173,7 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
     }
     return {
       ok: true,
-      value: { journey, declared, url, origins, tokenValues, ...(options.comparisonKey === undefined ? {} : { comparisonKey: options.comparisonKey }) },
+      value: { journey, declared, url, origins, tokenValues, externalSubresources, webSockets, ...(options.comparisonKey === undefined ? {} : { comparisonKey: options.comparisonKey }) },
     }
   } catch { return invalid() }
 }
