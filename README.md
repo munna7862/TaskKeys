@@ -35,6 +35,6 @@ To try it on your own app, start with the [pilot integration guide](docs/pilot/I
 - [Pilot package](docs/pilot/INTEGRATION.md): integration guide, [rollback](docs/pilot/ROLLBACK.md) and [readiness checklist](docs/pilot/READINESS.md).
 - [CI](docs/ci.md) and [TK-07 comparison](fixtures/COMPARISON.md): what the public job runs and what the seeded comparison showed.
 
-**Current status (technical validation only):** TK-01 to TK-08 are implemented and merged with required GitHub CI green; see the [roadmap](ROADMAP.md#status) for PRs and evidence. All evidence comes from one synthetic fixture in headless Chromium. No partner pilot, maintainer agreement, keyboard-user evaluation or npm release has happened, and none of the field criteria in the roadmap are met yet.
+**Current status (technical validation only):** TK-01 to TK-13 are implemented and merged with required GitHub CI green; see the [roadmap](ROADMAP.md#status) for PRs and evidence. Evidence comes from one synthetic fixture in headless Chromium and one internal run on the owner's own practice app with synthetic data ([BuggyBooks pilot](docs/pilot/BUGGYBOOKS.md)). No partner pilot, maintainer agreement, keyboard-user evaluation or npm release has happened, and none of the field criteria in the roadmap are met yet.
 
 No AI API, server, paid service, or sensitive data is required for the prototype. Only run against an application you own or have permission to test.
