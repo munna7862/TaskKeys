@@ -58,6 +58,20 @@ export function webSocketOrigin(url: string): string | undefined {
   } catch { return }
 }
 
+/**
+ * TK-09: an off-origin request the run may abort and survive. Only a direct
+ * http(s) subresource on an opted-in owned app. A redirect hop is never
+ * ignorable: routes don't intercept redirects, so it may already have been
+ * sent, and the run must not report a completion over it.
+ */
+function ignorable(request: Request, prep: PreparedJourney): boolean {
+  if (prep.externalSubresources !== 'ignore' || request.isNavigationRequest() || request.redirectedFrom() !== null) return false
+  try {
+    const protocol = new URL(request.url()).protocol
+    return protocol === 'http:' || protocol === 'https:'
+  } catch { return false }
+}
+
 function locator(page: Page, prep: PreparedJourney, id: string): Locator {
   const checkpoint = prep.journey.checkpoints[id]
   return page.getByRole(checkpoint.role as Parameters<Page['getByRole']>[0], checkpoint.name === undefined ? {} : { name: checkpoint.name, exact: true })
@@ -197,7 +211,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
       if (!allowedRequest(request.url(), prep)) {
         // TK-09: an ignored external subresource is aborted before it is sent;
         // navigations (main frame, frames) still void the run.
-        if (prep.externalSubresources === 'fail' || request.isNavigationRequest()) blocked = true
+        if (!ignorable(request, prep)) blocked = true
         await route.abort()
       } else await route.continue()
     } catch { /* in-flight request may close with its page */ }
@@ -205,7 +219,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   // Observe redirects as well as routed initial requests; routing is a test
   // guard, not an egress firewall (redirects/service workers are platform-dependent).
   const onRequest = (request: Request) => {
-    if (!allowedRequest(request.url(), prep) && (prep.externalSubresources === 'fail' || request.isNavigationRequest())) blocked = true
+    if (!allowedRequest(request.url(), prep) && !ignorable(request, prep)) blocked = true
   }
   const guard = () => {
     if (blocked || navigated) throw new NavigationChanged()

@@ -70,7 +70,13 @@ test('TK-09 external subresource and WebSocket policies default to fail and reje
   assert.ok(plain.ok);assert.equal(plain.value.externalSubresources,'fail');assert.equal(plain.value.webSockets,'fail')
   const relaxed=prepareJourney(input,{...base,externalSubresources:'ignore',webSockets:'allowed-origins'})
   assert.ok(relaxed.ok);assert.equal(relaxed.value.externalSubresources,'ignore');assert.equal(relaxed.value.webSockets,'allowed-origins')
-  for(const bad of [{externalSubresources:'allow'},{webSockets:'all'},{webSockets:true}]){
+  for(const bad of [{externalSubresources:'allow'},{webSockets:'all'},{webSockets:true},{externalSubresources:null},{webSockets:null}]){
     assert.deepEqual(prepareJourney(input,{...base,...bad} as never),{ok:false,reason:'invalid_contract'})
   }
+})
+test('TK-09 relaxations are refused for local fixtures', () => {
+  for(const relax of [{externalSubresources:'ignore'},{webSockets:'allowed-origins'}]){
+    assert.deepEqual(prepareJourney(fixture(),{...options(),...relax} as never),{ok:false,reason:'invalid_contract'})
+  }
+  assert.ok(prepareJourney(fixture(),{...options(),externalSubresources:'fail',webSockets:'fail'}).ok)
 })

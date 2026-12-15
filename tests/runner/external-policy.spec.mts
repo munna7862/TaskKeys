@@ -25,7 +25,13 @@ async function withApp(extra: (external: string, app: string) => string, body: (
   const ext = await localServer((_req, res) => { externalHits++; res.end('') })
   ext.server.on('upgrade', (_req, socket) => { upgrades++; socket.destroy() })
   let markup = ''
-  const app = await localServer((_req, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(markup) })
+  let extUrl = ''
+  const app = await localServer((req, res) => {
+    // Same-origin path that redirects a subresource off-origin.
+    if (req.url === '/redirected') { res.statusCode = 302; res.setHeader('location', `${extUrl}/after-redirect`); res.end(); return }
+    res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(markup)
+  })
+  extUrl = ext.url
   app.server.on('upgrade', (_req, socket) => { upgrades++; socket.destroy() })
   markup = page(extra(ext.url, app.url))
   try { await body({ app: app.url, external: ext.url, externalHits: () => externalHits, upgrades: () => upgrades }) }
@@ -82,6 +88,19 @@ test('TK-09 allowed-origins still fails closed on an off-origin WebSocket', asyn
     const r = await runJourney(context, journeyAt(app), { ...options, allowedOrigins: [app], webSockets: 'allowed-origins', externalSubresources: 'ignore' })
     expect(upgrades()).toBe(0)
     expect(r.observation.outcome).toBe('not_reached')
+  })
+})
+
+test('TK-09 ignore never tolerates a same-origin subresource redirected off-origin', async ({ context }) => {
+  await withApp(() => `<img alt="" src="/redirected">`, async ({ app }) => {
+    const r = await runJourney(context, journeyAt(app), { ...options, allowedOrigins: [app], externalSubresources: 'ignore' })
+    // Routes don't intercept redirects, so the hop may already have been sent.
+    // What TaskKeys guarantees is that the run never reports a completion over it.
+    expect(r.observation.outcome).toBe('not_reached')
+    // Either setup stops, or the guard records the block on the first step.
+    expect(r.observation.steps.length).toBeLessThanOrEqual(1)
+    if (r.observation.steps.length) expect(r.observation.steps[0].result).toBe('navigated')
+    else expect(r.observation.setup).not.toBe('ok')
   })
 })
 
