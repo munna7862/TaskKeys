@@ -106,6 +106,8 @@ async function observeTarget(page: Page, prep: PreparedJourney, deadline: number
   const focused = page.locator(':focus')
   const matching: string[] = []
   for (const id of prep.declared.checkpointIds) {
+    // This synthetic checkpoint describes a semantic region, never focus identity.
+    if (prep.journey.checkpoints[id].role === 'live-region') continue
     const resolved = await resolveCheckpoint(page, prep, id, deadline)
     if (resolved.kind === 'target' && await bounded(() => resolved.target.and(focused).count(), deadline) === 1 &&
         await cardinalityStillMatches(resolved, deadline)) matching.push(id)
@@ -186,7 +188,58 @@ async function waitForFocus(page: Page, prep: PreparedJourney, id: string, deadl
     : { result: 'timeout' }
 }
 
+// TK-12: existential exact-text match on live regions. Unrelated notifications
+// never select an arbitrary first/ordinal element. Only the boolean/code leaves
+// the browser, not DOM text. This checks markup, not actual AT speech.
+async function probeLiveText(page: Page, prep: PreparedJourney, id: string, text: string, deadline: number): Promise<Probe> {
+  const role = prep.journey.checkpoints[id].role
+  const regions = role === 'live-region'
+    ? page.locator('[aria-live="polite"],[aria-live="assertive"]')
+    : page.getByRole(role as 'status' | 'alert')
+  return bounded(() => regions.evaluateAll((elements, expected) => {
+    if (elements.length > 128) return 'ambiguous' as const
+    const normalize = (s: string) => s.trim().replace(/\s+/gu, ' ')
+    for (const element of elements) {
+      if (!(element instanceof HTMLElement) || element.closest('[aria-hidden="true" i],[inert]')) continue
+      if (element.closest('[aria-live]')?.getAttribute('aria-live')?.trim().toLowerCase() === 'off') continue
+      const bounds = element.getBoundingClientRect()
+      if (bounds.width <= 0 || bounds.height <= 0 || getComputedStyle(element).visibility !== 'visible') continue
+      if (normalize(element.innerText) === normalize(expected)) return 'passed' as const
+    }
+    return 'wrong' as const
+  }, text), deadline)
+}
+
+// The selected field must be explicitly invalid and associated with a real,
+// visible description whose normalized rendered text matches exactly. Unlinked
+// text, duplicate IDs and hidden descriptions do not prove the association.
+async function probeInvalidField(target: Locator, expected: string, deadline: number): Promise<boolean> {
+  return bounded(() => target.evaluate((field, text) => {
+    if (field.getAttribute('aria-invalid')?.trim().toLowerCase() !== 'true') return false
+    const raw = field.getAttribute('aria-describedby')
+    if (!raw || raw.length > 2048) return false
+    const ids = raw.trim().split(/\s+/u)
+    if (ids.length > 64) return false
+    const root = field.getRootNode()
+    if (!(root instanceof Document || root instanceof ShadowRoot)) return false
+    const normalize = (s: string) => s.trim().replace(/\s+/gu, ' ')
+    for (const id of ids) {
+      if (!id) continue
+      const matches = root.querySelectorAll('#' + CSS.escape(id))
+      if (matches.length !== 1) continue
+      const element = matches[0]
+      if (element === field) continue
+      if (!(element instanceof HTMLElement) || element.closest('[aria-hidden="true" i],[inert]')) continue
+      const bounds = element.getBoundingClientRect()
+      if (bounds.width <= 0 || bounds.height <= 0 || getComputedStyle(element).visibility !== 'visible') continue
+      if (normalize(element.innerText) === normalize(text)) return true
+    }
+    return false
+  }, expected, { timeout: Math.max(1, remaining(deadline)) }), deadline)
+}
+
 async function probeAssertion(page: Page, prep: PreparedJourney, assertion: Assertion, deadline: number): Promise<Probe> {
+  if (assertion.kind === 'live-text') return probeLiveText(page, prep, assertion.checkpoint, assertion.text, deadline)
   const resolved = await resolveCheckpoint(page, prep, assertion.checkpoint, deadline)
   if (resolved.kind === 'ambiguous' || resolved.kind === 'pending_ordinal') return resolved.kind
   if (resolved.kind === 'absent') return assertion.kind === 'hidden' ? 'passed' : 'wrong'
@@ -199,6 +252,7 @@ async function probeAssertion(page: Page, prep: PreparedJourney, assertion: Asse
   }
   if (!await bounded(() => target.isVisible(), deadline)) return finish('wrong')
   if (assertion.kind === 'visible') return finish('passed')
+  if (assertion.kind === 'invalid-field') return finish(await probeInvalidField(target, assertion.text, deadline) && await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong')
   const text = await bounded(() => target.innerText({ timeout: Math.max(1, remaining(deadline)) }), deadline)
   return finish(normalText(text) === normalText(assertion.text) && await bounded(() => target.isVisible(), deadline) ? 'passed' : 'wrong')
 }
@@ -385,7 +439,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
     // Positive final business outcome is independent of the final focus checkpoint.
     const outcome = prep.journey.outcome
     const outcomeCheck = await waitForAssertion(activePage, prep, {
-      kind:'visible-text',checkpoint:outcome.checkpoint,text:outcome.text,
+      kind:outcome.match ?? 'visible-text',checkpoint:outcome.checkpoint,text:outcome.text,
     }, Math.min(deadline, now() + outcome.timeoutMs), guard)
     observation.outcome = outcomeCheck.result === 'passed' ? 'seen' : outcomeCheck.result === 'assertion_mismatch' ? 'missing' : 'timeout'
     return result()

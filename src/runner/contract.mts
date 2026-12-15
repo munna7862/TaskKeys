@@ -10,7 +10,7 @@ export type Checkpoint = { role: string; name?: string; ordinal?: { index: numbe
 export type Assertion =
   | { kind: 'visible'; checkpoint: string }
   | { kind: 'hidden'; checkpoint: string }
-  | { kind: 'visible-text'; checkpoint: string; text: string }
+  | { kind: 'visible-text' | 'invalid-field' | 'live-text'; checkpoint: string; text: string }
 type CommonStep = { id: string; expectFocus: string; timeoutMs: number; assertions?: Assertion[] }
 export type Step = CommonStep & ({ kind: 'press'; key: string; expectPath?: string } | { kind: 'type'; token: string })
 export type Journey = {
@@ -20,7 +20,7 @@ export type Journey = {
   timeoutMs: number
   checkpoints: Record<string, Checkpoint>
   steps: Step[]
-  outcome: { checkpoint: string; text: string; timeoutMs: number }
+  outcome: { checkpoint: string; text: string; timeoutMs: number; match?: 'visible-text' | 'live-text' }
 }
 export type DeclaredJourney = { id: string; stepIds: string[]; checkpointIds: string[] }
 export type PrepareOptions = {
@@ -152,6 +152,21 @@ export function prepareJourney(input: unknown, options: PrepareOptions): Prepare
     if (journey.steps.some(step =>
       (!(step.kind === 'press' && step.expectFocus === '@document') && !hasCheckpoint(step.expectFocus)) ||
       (step.assertions ?? []).some(a => !hasCheckpoint(a.checkpoint)))) return invalid()
+    // TK-12 semantic assertions use declared IDs but not user-supplied selectors.
+    const liveRoles = new Set(['status', 'alert', 'live-region'])
+    const fieldRoles = new Set(['textbox', 'searchbox', 'combobox', 'spinbutton', 'checkbox', 'radio', 'switch', 'slider'])
+    const validLive = (c: Checkpoint) => liveRoles.has(c.role) && c.name === undefined && c.ordinal === undefined
+    if (Object.values(journey.checkpoints).some(c => c.role === 'live-region' && !validLive(c))) return invalid()
+    for (const step of journey.steps) {
+      if (step.expectFocus !== '@document' && journey.checkpoints[step.expectFocus].role === 'live-region') return invalid()
+      for (const assertion of step.assertions ?? []) {
+        const checkpoint = journey.checkpoints[assertion.checkpoint]
+        if (assertion.kind === 'live-text' ? !validLive(checkpoint) : checkpoint.role === 'live-region') return invalid()
+        if (assertion.kind === 'invalid-field' && !fieldRoles.has(checkpoint.role)) return invalid()
+      }
+    }
+    const outcomeTarget = journey.checkpoints[journey.outcome.checkpoint]
+    if (journey.outcome.match === 'live-text' ? !validLive(outcomeTarget) : outcomeTarget.role === 'live-region') return invalid()
     if (journey.start.kind !== 'owned-app' && journey.steps.some(step => step.kind === 'press' && step.expectPath !== undefined)) return invalid()
     const tokenValues = new Map<string, string>()
     for (const step of journey.steps) {
