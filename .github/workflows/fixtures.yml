@@ -27,6 +27,9 @@ jobs:
       - run: npm ci
       - name: Unit tests
         run: mkdir -p ci-out && npm run test:unit:ci
+      # TK-13: build dist/ and check the would-be tarball. Never publishes.
+      - name: Build and check package
+        run: npm run build && npm run check:package
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Chromium fixture proof
