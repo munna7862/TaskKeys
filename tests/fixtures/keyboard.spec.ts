@@ -60,14 +60,17 @@ test('repaired: Escape closes the error dialog and returns focus to the field', 
   await expect(page.getByRole('dialog', { name: 'Please enter a topic' })).toBeHidden()
 })
 
-test('repaired: the modal error dialog keeps Tab inside the page dialog', async ({ page }) => {
+test('repaired: the modal error dialog keeps Tab inside the page dialog', async ({ page, browserName }) => {
   await openVariant(page, 'repaired')
   for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) await page.keyboard.press(key)
   expect(await settleFocus(page, 'correct_button')).toBe('correct_button')
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab')
     const observed = await settleFocus(page, 'correct_button', 300)
-    expect(['correct_button', 'page_body']).toContain(observed)
+    // Firefox and WebKit may focus the named dialog itself between cycles.
+    const inside = browserName === 'chromium' ? ['correct_button', 'page_body']
+      : ['correct_button', 'page_body', 'error_dialog']
+    expect(inside).toContain(observed)
     expect(observed).not.toBe('background_link')
   }
 })
