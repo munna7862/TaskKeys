@@ -17,8 +17,8 @@ Use Node.js 22.18 or newer.
 ```sh
 npm ci
 npm run test:unit                  # contract, classifier, report, CI policy and pilot checks
-npx playwright install chromium
-npm run test:fixtures              # Chromium: fixtures, runner, outcomes, comparison, pilot example
+npx playwright install chromium firefox webkit
+npm run test:fixtures              # full Chromium suite plus scoped Firefox and WebKit tests
 npm run ci:demo                    # writes the redacted demo report to ci-out/demo-report.md
 npm run build && npm run check:package   # builds dist/ and checks the would-be npm tarball (never publishes)
 ```
@@ -38,3 +38,5 @@ To try it on your own app, start with the [pilot integration guide](docs/pilot/I
 **Current status (technical validation only):** TK-01 to TK-13 are implemented and merged with required GitHub CI green; see the [roadmap](ROADMAP.md#status) for PRs and evidence. Evidence comes from one synthetic fixture in headless Chromium and one internal run on the owner's own practice app with synthetic data ([BuggyBooks pilot](docs/pilot/BUGGYBOOKS.md)). No partner pilot, maintainer agreement, keyboard-user evaluation or npm release has happened, and none of the field criteria in the roadmap are met yet.
 
 No AI API, server, paid service, or sensitive data is required for the prototype. Only run against an application you own or have permission to test.
+
+Firefox and WebKit run keyboard.spec.ts, recovery.spec.mts and report.spec.mts only. Check each engine job separately for synthetic keyboard results. Platform Tab settings may differ. Launch or setup failures provide no barrier evidence. The Chromium comparison and pilot results do not transfer to other engines.

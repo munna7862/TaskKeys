@@ -71,3 +71,30 @@ test('repaired: the modal error dialog keeps Tab inside the page dialog', async 
     expect(observed).not.toBe('background_link')
   }
 })
+
+test('discard, recover from empty submission and finish', async ({ page }) => {
+  await openVariant(page, 'repaired')
+  const press = async (key: string, checkpoint: string) => {
+    await page.keyboard.press(key)
+    await expect(checkpointLocator(page, checkpoint)).toBeFocused()
+  }
+  await press('Tab', 'topic_field')
+  await page.keyboard.type(SYNTHETIC_ANSWER)
+  await press('Tab', 'clear_button')
+  await press('Enter', 'keep_button')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Clear it' })).toBeFocused()
+  await press('Shift+Tab', 'keep_button')
+  await page.keyboard.press('Tab')
+  await press('Enter', 'topic_field')
+  await expect(checkpointLocator(page, 'topic_field')).toHaveValue('')
+  await press('Tab', 'clear_button')
+  await press('Tab', 'submit_button')
+  await press('Enter', 'correct_button')
+  await press('Enter', 'topic_field')
+  await page.keyboard.type(SYNTHETIC_ANSWER)
+  await press('Tab', 'clear_button')
+  await press('Tab', 'submit_button')
+  await press('Enter', 'confirmation')
+  await expect(announcement(page)).toHaveText(manifest.announcement.text)
+})
