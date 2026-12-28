@@ -60,14 +60,44 @@ test('repaired: Escape closes the error dialog and returns focus to the field', 
   await expect(page.getByRole('dialog', { name: 'Please enter a topic' })).toBeHidden()
 })
 
-test('repaired: the modal error dialog keeps Tab inside the page dialog', async ({ page }) => {
+test('repaired: the modal error dialog keeps Tab inside the page dialog', async ({ page, browserName }) => {
   await openVariant(page, 'repaired')
   for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) await page.keyboard.press(key)
   expect(await settleFocus(page, 'correct_button')).toBe('correct_button')
   for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab')
     const observed = await settleFocus(page, 'correct_button', 300)
-    expect(['correct_button', 'page_body']).toContain(observed)
+    // Firefox and WebKit may focus the named dialog itself between cycles.
+    const inside = browserName === 'chromium' ? ['correct_button', 'page_body']
+      : ['correct_button', 'page_body', 'error_dialog']
+    expect(inside).toContain(observed)
     expect(observed).not.toBe('background_link')
   }
+})
+
+test('discard, recover from empty submission and finish', async ({ page }) => {
+  await openVariant(page, 'repaired')
+  const press = async (key: string, checkpoint: string) => {
+    await page.keyboard.press(key)
+    await expect(checkpointLocator(page, checkpoint)).toBeFocused()
+  }
+  await press('Tab', 'topic_field')
+  await page.keyboard.type(SYNTHETIC_ANSWER)
+  await press('Tab', 'clear_button')
+  await press('Enter', 'keep_button')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Clear it' })).toBeFocused()
+  await press('Shift+Tab', 'keep_button')
+  await page.keyboard.press('Tab')
+  await press('Enter', 'topic_field')
+  await expect(checkpointLocator(page, 'topic_field')).toHaveValue('')
+  await press('Tab', 'clear_button')
+  await press('Tab', 'submit_button')
+  await press('Enter', 'correct_button')
+  await press('Enter', 'topic_field')
+  await page.keyboard.type(SYNTHETIC_ANSWER)
+  await press('Tab', 'clear_button')
+  await press('Tab', 'submit_button')
+  await press('Enter', 'confirmation')
+  await expect(announcement(page)).toHaveText(manifest.announcement.text)
 })
