@@ -58,6 +58,6 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.engine }}
-      - run: npm run test:fixtures -- --project=${{ matrix.engine }}
+      - run: npm run test:fixtures -- --project=${{ matrix.engine }} --workers=1
       - if: always()
-        run: node -e "console.log(require('./ci-out/browser.json').stats)"
+        run: node scripts/engine-counts.mjs
