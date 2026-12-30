@@ -17,7 +17,7 @@ It does not test screen readers, visible focus styling, reading order or WCAG co
 - **Synthetic data only.** Typed values come from tokens you pass at run time; use made-up values. A test submission may still create records in your test app, so clean those up under your own test-data rules.
 - **Non-sensitive IDs.** Journey, step and checkpoint IDs appear in every report. Use plain task words like `reach_submit`, never names, emails, account numbers or anything else that encodes personal data.
 - **Nothing captured.** Keep Playwright traces, screenshots and video `off`, add no retries, and don't upload test artifacts or raw logs for this job.
-- **One fresh context per run**, created with `serviceWorkers: 'block'`, and closed afterwards. Journeys are single-document: a step that navigates away is reported as `inconclusive`.
+- **One fresh context per run**, created with `serviceWorkers: 'block'`, and closed afterwards. Journeys are single-document: an observed post-load main-document navigation (including a reload or form submission to the same URL) stops the run as `inconclusive`, not a keyboard barrier or completed task. Routed requests are aborted. Hash changes and explicitly declared same-document history transitions are supported; this guard covers events observed during the run, not every possible navigation.
 - **The origin allowlist is a test guard, not a firewall.** TaskKeys refuses to start on an origin you didn't list and stops a run that requests one, but redirects and service workers can slip past browser routing. Run against a test environment with restricted outbound network access and no redirects to outside services.
 
 ## 1. Add TaskKeys to your repository

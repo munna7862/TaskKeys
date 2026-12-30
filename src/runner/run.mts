@@ -339,8 +339,8 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
     return false
   }
   const routeReady = () => !expectedRoute || sameDocument(currentDocument, expectedRoute)
-  const isTransitionNavigation = (request: Request) => {
-    if (!expectedRoute || !initialized || !page || !request.isNavigationRequest()) return false
+  const isPostLoadMainNavigation = (request: Request) => {
+    if (!initialized || !page || !request.isNavigationRequest()) return false
     try { return request.frame() === page.mainFrame() } catch { return true }
   }
   let registration: Promise<unknown> | undefined
@@ -350,8 +350,10 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   const onRoute = async (route: Route) => {
     try {
       const request = route.request()
-      if (isTransitionNavigation(request)) {
-        // An opted-in SPA route changes history, not the underlying document.
+      if (isPostLoadMainNavigation(request)) {
+        // Any observed post-load main-frame navigation starts a different
+        // document, even when the URL is unchanged. An opted-in SPA route
+        // changes history instead and does not make a document request.
         blocked = true
         await route.abort()
       } else if (!allowedRequest(request.url(), prep)) {
@@ -365,7 +367,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
   // Observe redirects as well as routed initial requests; routing is a test
   // guard, not an egress firewall (redirects/service workers are platform-dependent).
   const onRequest = (request: Request) => {
-    if (isTransitionNavigation(request) || (!allowedRequest(request.url(), prep) && !ignorable(request, prep))) blocked = true
+    if (isPostLoadMainNavigation(request) || (!allowedRequest(request.url(), prep) && !ignorable(request, prep))) blocked = true
   }
   const guard = () => {
     if (blocked || navigated) throw new NavigationChanged()
@@ -435,7 +437,10 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
           }
         }
       } catch (error) {
-        stepObservation = { id:step.id, result: error instanceof NavigationChanged ? 'navigated' : timedOut(error) ? 'timeout' : 'browser_error', elapsedMs:0 }
+        // The keyboard/assertion call itself can reject as the navigation is
+        // being aborted. Prefer the already-observed navigation over that
+        // incidental browser error or timeout.
+        stepObservation = { id:step.id, result: blocked || navigated || error instanceof NavigationChanged ? 'navigated' : timedOut(error) ? 'timeout' : 'browser_error', elapsedMs:0 }
       }
       expectedRoute = undefined
       stepObservation.elapsedMs = elapsed(stepStart)
@@ -447,6 +452,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
     const outcomeCheck = await waitForAssertion(activePage, prep, {
       kind:outcome.match ?? 'visible-text',checkpoint:outcome.checkpoint,text:outcome.text,
     }, Math.min(deadline, now() + outcome.timeoutMs), guard)
+    guard()
     observation.outcome = outcomeCheck.result === 'passed' ? 'seen' : outcomeCheck.result === 'assertion_mismatch' ? 'missing' : 'timeout'
     return result()
   } catch (error) {
@@ -454,7 +460,7 @@ export async function runJourney(context: BrowserContext, contract: unknown, opt
       observation.setup = timedOut(error) ? 'timeout' : 'error'
     } else {
       // The existing classifier treats missing outcome observation as inconclusive.
-      observation.outcome = timedOut(error) ? 'timeout' : 'not_reached'
+      observation.outcome = blocked || navigated || error instanceof NavigationChanged ? 'not_reached' : timedOut(error) ? 'timeout' : 'not_reached'
     }
     return result()
   } finally {
