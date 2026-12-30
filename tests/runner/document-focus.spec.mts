@@ -109,3 +109,107 @@ test('TK-11 same pathname at a different allowed origin is not a permitted trans
     })
   }finally{await new Promise<void>(resolve=>{other.close(()=>resolve());other.closeAllConnections()})}
 })
+
+// TK-16: matching a URL is not proof of remaining in the same document. A
+// real reload or form navigation can present an autofocus control and a valid
+// looking outcome on a second document, which is outside this runner's contract.
+async function withSamePathNavigation(markup: string, callback: (url: string, requests: () => string[]) => Promise<void>) {
+  const requests: string[] = []
+  const server = createServer((req, res) => {
+    res.setHeader('content-type', 'text/html')
+    // A GET form may append an empty query ('/cart?'); count either spelling.
+    if (new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== '/cart') { res.writeHead(404).end(); return }
+    requests.push(req.method ?? '')
+    res.end(requests.length === 1
+      ? '<!doctype html><title>Synthetic navigation</title>' + markup
+      : '<!doctype html><button autofocus>Confirm</button><div role="status">Done</div>')
+  })
+  server.listen(0, '127.0.0.1'); await once(server, 'listening')
+  const address = server.address(); if (!address || typeof address === 'string') throw Error('server')
+  try { await callback(`http://127.0.0.1:${address.port}`, () => [...requests]) }
+  finally { await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections() }) }
+}
+
+const samePathJourney = (url: string): Journey => ({
+  version: '0.1', id: 'same_path', start: { kind: 'owned-app', url: url + '/cart' }, timeoutMs: 6000,
+  checkpoints: { start: { role: 'button', name: 'Continue' }, confirm: { role: 'button', name: 'Confirm' }, result: { role: 'status' } },
+  steps: [
+    { id: 'reach', kind: 'press', key: 'Tab', expectFocus: 'start', timeoutMs: 800 },
+    { id: 'activate', kind: 'press', key: 'Enter', expectFocus: 'confirm', timeoutMs: 1500 },
+  ],
+  outcome: { checkpoint: 'result', text: 'Done', timeoutMs: 800 },
+})
+
+for (const [label, markup] of [
+  ['reload', '<button onclick="location.reload()">Continue</button>'],
+  ['GET form', '<form action="/cart" method="get"><button>Continue</button></form>'],
+  ['POST form', '<form action="/cart" method="post"><button>Continue</button></form>'],
+]) {
+  test(`TK-16 full same-URL ${label} cannot complete a single-document journey`, async ({ context }) => {
+    await withSamePathNavigation(markup, async (url, requests) => {
+      const r = await runJourney(context, samePathJourney(url), options(url))
+      expect(r.observation.setup).toBe('ok')
+      expect(r.observation.steps.map(s => s.result)).toEqual(['passed', 'navigated'])
+      expect(r.observation.outcome).toBe('not_reached')
+      expect(classify(r.observation, r.declared)).toMatchObject({
+        status: 'inconclusive', reason: 'unexpected_navigation', step: 'activate',
+      })
+      expect(requests()).toEqual(['GET'])
+      expect(context.pages()).toHaveLength(0)
+      expect(JSON.stringify(r)).not.toContain(url)
+    })
+  })
+}
+
+test('TK-16 observed navigation while waiting for the final outcome cannot become completed', async ({ context }) => {
+  const markup = `<button id="start">Continue</button><script>
+    document.querySelector('#start').onclick=()=>{
+      document.querySelector('#start').outerHTML='<button>Confirm</button>';
+      document.querySelector('button').focus();
+      setTimeout(()=>location.reload(),500);
+    };
+    </script>`
+  await withSamePathNavigation(markup, async (url, requests) => {
+    const d = samePathJourney(url)
+    d.outcome.timeoutMs = 1800
+    const r = await runJourney(context, d, options(url))
+    expect(r.observation.steps.map(s => s.result)).toEqual(['passed', 'passed'])
+    expect(r.observation.outcome).toBe('not_reached')
+    expect(classify(r.observation, r.declared)).toMatchObject({ status: 'inconclusive' })
+    expect(requests()).toEqual(['GET'])
+  })
+})
+
+test('TK-16 a genuine same-document hash transition and allowed subresources still pass', async ({ context }) => {
+  const paths: string[] = []
+  const server = createServer((req, res) => {
+    const path = req.url ?? ''
+    paths.push(path)
+    if (path === '/style.css') { res.setHeader('content-type', 'text/css'); res.end('body{font:16px sans-serif}'); return }
+    if (path === '/data') { res.end('synthetic'); return }
+    if (path === '/frame') { res.setHeader('content-type', 'text/html'); res.end('<!doctype html><title>Child frame</title>'); return }
+    res.setHeader('content-type', 'text/html')
+    res.end(`<!doctype html><title>Synthetic hash</title><link rel="stylesheet" href="/style.css">
+      <button id="start">Continue</button><script>
+      document.querySelector('#start').onclick=async()=>{
+        await fetch('/data');
+        const frame=document.createElement('iframe');
+        frame.hidden=true;
+        frame.onload=()=>{location.hash='done';document.querySelector('#start').outerHTML='<button>Confirm</button><div role="status">Done</div>';document.querySelector('button').focus()};
+        frame.src='/frame';document.body.append(frame);
+      };
+      </script>`)
+  })
+  server.listen(0, '127.0.0.1'); await once(server, 'listening')
+  const address = server.address(); if (!address || typeof address === 'string') throw Error('server')
+  const url = `http://127.0.0.1:${address.port}`
+  try {
+    const r = await runJourney(context, samePathJourney(url), options(url))
+    expect(r.observation.setup).toBe('ok')
+    expect(r.observation.steps.map(s => s.result)).toEqual(['passed', 'passed'])
+    expect(r.observation.outcome).toBe('seen')
+    expect(classify(r.observation, r.declared)).toMatchObject({ status: 'completed' })
+    expect(paths.filter(p => p === '/cart')).toHaveLength(1)
+    expect(paths).toEqual(expect.arrayContaining(['/style.css', '/data', '/frame']))
+  } finally { await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections() }) }
+})

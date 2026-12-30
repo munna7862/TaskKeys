@@ -1,6 +1,6 @@
 # TK-03 keyboard runner
 
-Use a fresh, empty Playwright BrowserContext with service workers blocked; the runner creates and closes its own page(s) and removes its request route. Do not share the context with another concurrent test. v0.1 is a single-document Chromium journey, not an arbitrary web crawler.
+Use a fresh, empty Playwright BrowserContext with service workers blocked; the runner creates and closes its own page(s) and removes its request route. Do not share the context with another concurrent test. v0.1 is a single-document Chromium journey, not an arbitrary web crawler. An observed main-document navigation request after the initial load, including a reload or form submission to the same URL, stops the run as inconclusive; routed requests are aborted. Hash changes and explicitly declared same-document history transitions remain supported. This guard only covers events observed during the run, not every possible navigation.
 
 ```ts
 const context = await browser.newContext({ serviceWorkers: 'block' })
