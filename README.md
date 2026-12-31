@@ -39,6 +39,6 @@ To try it on your own app, start with the [pilot integration guide](docs/pilot/I
 
 No AI API, server, paid service, or sensitive data is required for the prototype. Only run against an application you own or have permission to test.
 
-Firefox and WebKit run keyboard.spec.ts, recovery.spec.mts and report.spec.mts only. Check each engine job separately for synthetic keyboard results. Platform Tab settings may differ. Launch or setup failures provide no barrier evidence. The Chromium comparison and pilot results do not transfer to other engines.
+Firefox and WebKit run keyboard.spec.ts, recovery.spec.mts, report.spec.mts and document-focus.spec.mts only. Check each engine job separately for synthetic keyboard results. Platform Tab settings may differ. Launch or setup failures provide no barrier evidence. The Chromium comparison and pilot results do not transfer to other engines.
 
 In the repeated Tab probe Firefox and WebKit also focused the named error dialog itself. This is an in-dialog stop, separate from the required initial Correct answer focus and the separate activation tests. Chromium retains its original expectation.

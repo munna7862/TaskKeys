@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// TK-02 fixture proof. Scoped cross-engine checks, local file fixtures, no network.
+// TK-02 fixture proof. Scoped cross-engine checks, local files and synthetic loopback servers.
 // Traces, screenshots and videos stay off so no page content leaves the run.
 export default defineConfig({
   testDir: 'tests',
@@ -21,7 +21,10 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     ...(['firefox', 'webkit'] as const).map(browserName => ({
       name: browserName, use: { browserName },
-      testMatch: ['**/fixtures/keyboard.spec.ts', '**/runner/recovery.spec.mts', '**/runner/report.spec.mts'],
+      testMatch: [
+        '**/fixtures/keyboard.spec.ts', '**/runner/recovery.spec.mts', '**/runner/report.spec.mts',
+        '**/runner/document-focus.spec.mts',
+      ],
     })),
   ],
 })
