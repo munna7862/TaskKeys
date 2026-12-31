@@ -201,7 +201,19 @@ async function probeLiveText(page: Page, prep: PreparedJourney, id: string, text
     if (elements.length > 128) return 'ambiguous' as const
     const normalize = (s: string) => s.trim().replace(/\s+/gu, ' ')
     for (const element of elements) {
-      if (!(element instanceof HTMLElement) || element.closest('[aria-hidden="true" i],[inert]')) continue
+      if (!(element instanceof HTMLElement)) continue
+      // closest() stops at shadow roots and skips slot assignment. Follow
+      // rendered ancestry to honor an excluded host or shadow-tree wrapper.
+      let ancestor: Element | null = element
+      let excluded = false
+      while (ancestor) {
+        if (ancestor.matches('[aria-hidden="true" i],[inert]')) { excluded = true; break }
+        const parent: Element | null = ancestor.assignedSlot ?? ancestor.parentElement
+        if (parent) { ancestor = parent; continue }
+        const nodeRoot: Node = ancestor.getRootNode()
+        ancestor = nodeRoot instanceof ShadowRoot ? nodeRoot.host : null
+      }
+      if (excluded) continue
       if (element.closest('[aria-live]')?.getAttribute('aria-live')?.trim().toLowerCase() === 'off') continue
       const bounds = element.getBoundingClientRect()
       if (bounds.width <= 0 || bounds.height <= 0 || getComputedStyle(element).visibility !== 'visible') continue
@@ -235,7 +247,19 @@ async function probeInvalidField(target: Locator, expected: string, deadline: nu
       if (matches.length !== 1) continue
       const element = matches[0]
       if (element === field) continue
-      if (!(element instanceof HTMLElement) || element.closest('[aria-hidden="true" i],[inert]')) continue
+      if (!(element instanceof HTMLElement)) continue
+      // closest() stops at shadow roots and skips slot assignment. Follow
+      // rendered ancestry to honor an excluded host or shadow-tree wrapper.
+      let ancestor: Element | null = element
+      let excluded = false
+      while (ancestor) {
+        if (ancestor.matches('[aria-hidden="true" i],[inert]')) { excluded = true; break }
+        const parent: Element | null = ancestor.assignedSlot ?? ancestor.parentElement
+        if (parent) { ancestor = parent; continue }
+        const nodeRoot: Node = ancestor.getRootNode()
+        ancestor = nodeRoot instanceof ShadowRoot ? nodeRoot.host : null
+      }
+      if (excluded) continue
       const bounds = element.getBoundingClientRect()
       if (bounds.width <= 0 || bounds.height <= 0 || getComputedStyle(element).visibility !== 'visible') continue
       if (normalize(element.innerText) === normalize(text)) return true

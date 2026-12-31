@@ -15,13 +15,15 @@ The demo run is a smoke check of the pipeline on a synthetic page, not evidence 
 
 ## Firefox and WebKit
 
-The two `keyboard` jobs each run the keyboard, recovery, report and document-focus specs with one worker. The document checks use synthetic loopback servers. They exercise declared SPA routes, document focus, blocked full navigations (including same-URL reloads and form submissions), and permitted hash changes and subresources. Coverage is limited to navigation observed during the journey.
+The two `keyboard` jobs each run the keyboard, recovery, report, document-focus and error-semantics specs with one worker. The document checks use synthetic loopback servers. They exercise declared SPA routes, document focus, blocked full navigations (including same-URL reloads and form submissions), and permitted hash changes and subresources. Coverage is limited to navigation observed during the journey.
 
-To isolate those checks after `npm ci`:
+The error-semantic checks use synthetic local files, including open-shadow and slotted candidates that must be rejected under aria-hidden or inert ancestry. They check declared markup and rendered text, not screen-reader speech.
+
+To isolate document and error-semantic checks after `npm ci`:
 
 ```sh
 npx playwright install firefox webkit
-npm run test:fixtures -- --project=firefox --project=webkit --workers=1 document-focus.spec.mts
+npm run test:fixtures -- --project=firefox --project=webkit --workers=1 document-focus.spec.mts error-semantics.spec.mts
 ```
 
-Each engine job prints aggregate counts and, for failures, numeric case indices and assertion lines. The local command above selects only the document checks, so its case indices differ from the full job.
+Each engine job prints aggregate counts and, for failures, numeric case indices and assertion lines. The local command above selects only the document and error-semantic checks, so its case indices differ from the full job.

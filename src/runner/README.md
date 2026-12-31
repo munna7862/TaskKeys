@@ -22,4 +22,6 @@ The runner performs real keyboard events, verifies focus before typing, polls re
 
 **Security boundary:** local synthetic fixtures block direct HTTP(S) requests and WebSockets; submitted owned-app origins must be authorized. Browser routing and redirect observation are test guards, not a complete network firewall. Playwright routes can miss redirect hops and service-worker requests; use a dedicated egress-restricted test environment for owned apps, no redirects to external services, no real personal records or production credentials. Do not make a sandbox, conformance or universal network-isolation claim. The HTTP and WebSocket guards do not allow the test to substitute mocked app behavior. No raw URL, token, DOM text, label, stack or trace is returned in a run observation.
 
+The `live-text` and `invalid-field` probes check exact rendered text and the declared markup, not screen-reader speech. They reject candidates beneath `aria-hidden="true"` or `inert` ancestors, including open-shadow hosts (where the DOM exposes the ancestry) and assigned-slot wrappers. This narrow exclusion check is not a complete accessibility-tree or visibility model.
+
 Run the focused browser proof with the repository Playwright configuration. Fixtures and runner unit tests remain separate from partner field validation.
