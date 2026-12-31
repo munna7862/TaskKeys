@@ -105,3 +105,70 @@ test('TK-15 aria-live values match regardless of letter case; off in any case st
   const off=await run(context,fixture(defaultField,defaultDesc,'<div role="status" aria-live="OFF">City is required</div>'),contract('status'))
   expect(off.observation.steps.at(-1)).toMatchObject({result:'assertion_mismatch',assertionIndex:2,expected:'message'})
 })
+
+// TK-18: Playwright's CSS locators pierce open shadow roots, but DOM closest()
+// does not follow a host or a slot into the composed tree.
+const ancestryAttributes=['aria-hidden="TRUE"','inert'] as const
+function shadowMessage(attrs:string, semantic:string) {
+  return `<div id="live-host" ${attrs}></div>
+    <script>document.getElementById('live-host').attachShadow({mode:'open'}).innerHTML=
+      '<div ${semantic} aria-hidden="false">City is required</div>'</script>`
+}
+function slottedMessage(attrs:string, markup:string) {
+  return `<div id="slot-host">${markup}</div>
+    <script>document.getElementById('slot-host').attachShadow({mode:'open'}).innerHTML=
+      '<div ${attrs}><slot></slot></div>'</script>`
+}
+test('TK-18 a live region may match through a visible shadow host, never an excluded host',async({context})=>{
+  for(const [role,semantic] of [
+    ['live-region','aria-live="polite"'],['status','role="status"'],
+  ]){
+    const d=contract(role)
+    const good=await run(context,fixture(defaultField,defaultDesc,shadowMessage('',semantic)),d)
+    expect(good.observation.outcome).toBe('seen')
+    for(const attrs of ancestryAttributes){
+      const r=await run(context,fixture(defaultField,defaultDesc,shadowMessage(attrs,semantic)),d)
+      expect(r.observation.steps.at(-1),role+' '+attrs).toMatchObject({result:'assertion_mismatch',assertionIndex:2,expected:'message'})
+      expect(classify(r.observation,r.declared)).toMatchObject({status:'review',reason:'assertion_mismatch'})
+      expect(JSON.stringify(r)).not.toContain(required)
+    }
+  }
+})
+test('TK-18 assigned slots participate in live-region ancestry',async({context})=>{
+  const markup='<div aria-live="polite" aria-hidden="false">City is required</div>'
+  const d=contract('live-region')
+  const good=await run(context,fixture(defaultField,defaultDesc,slottedMessage('',markup)),d)
+  expect(good.observation.outcome).toBe('seen')
+  for(const attrs of ancestryAttributes){
+    const r=await run(context,fixture(defaultField,defaultDesc,slottedMessage(attrs,markup)),d)
+    expect(r.observation.steps.at(-1),attrs).toMatchObject({result:'assertion_mismatch',assertionIndex:2,expected:'message'})
+    expect(r.observation.outcome).toBe('not_reached')
+  }
+})
+test('TK-18 slotted error descriptions must satisfy the same excluded-ancestry check',async({context})=>{
+  const markup='<span id="city-error" aria-hidden="false">City is required</span>'
+  for(const association of ['aria-describedby','aria-errormessage']){
+    const field=`aria-invalid="true" ${association}="city-error"`
+    const good=await run(context,fixture(field,slottedMessage('',markup),defaultLive))
+    expect(good.observation.outcome).toBe('seen')
+    for(const attrs of ancestryAttributes){
+      const r=await run(context,fixture(field,slottedMessage(attrs,markup),defaultLive))
+      expect(r.observation.steps.at(-1),association+' '+attrs).toMatchObject({result:'assertion_mismatch',assertionIndex:1,expected:'city'})
+      expect(classify(r.observation,r.declared)).toMatchObject({status:'review',reason:'assertion_mismatch'})
+      expect(JSON.stringify(r)).not.toContain(required)
+    }
+  }
+})
+test('TK-18 final live outcome alone must not report a completion from excluded composed ancestry',async({context})=>{
+  const d=contract('live-region')
+  d.steps[1].assertions=[{kind:'invalid-field',checkpoint:'city',text:required}]
+  const good=await run(context,fixture(defaultField,defaultDesc,shadowMessage('','aria-live="polite"')),d)
+  expect(good.observation.outcome).toBe('seen')
+  for(const attrs of ancestryAttributes){
+    const r=await run(context,fixture(defaultField,defaultDesc,shadowMessage(attrs,'aria-live="polite"')),d)
+    expect(r.observation.steps.map(s=>s.result)).toEqual(['passed','passed'])
+    expect(r.observation.outcome,attrs).toBe('missing')
+    expect(classify(r.observation,r.declared)).toMatchObject({status:'review',reason:'outcome_missing'})
+    expect(JSON.stringify(r)).not.toContain(required)
+  }
+})

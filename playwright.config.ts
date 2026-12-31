@@ -23,7 +23,7 @@ export default defineConfig({
       name: browserName, use: { browserName },
       testMatch: [
         '**/fixtures/keyboard.spec.ts', '**/runner/recovery.spec.mts', '**/runner/report.spec.mts',
-        '**/runner/document-focus.spec.mts',
+        '**/runner/document-focus.spec.mts', '**/runner/error-semantics.spec.mts',
       ],
     })),
   ],
