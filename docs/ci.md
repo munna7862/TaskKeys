@@ -12,3 +12,16 @@ The `tests` workflow runs on pull requests and on pushes to `main`. It is read-o
 Nothing is uploaded, cached or published. To read a failure, run `npm test` or `npm run ci:demo` locally.
 
 The demo run is a smoke check of the pipeline on a synthetic page, not evidence about any real site and not a WCAG conformance claim.
+
+## Firefox and WebKit
+
+The two `keyboard` jobs each run the keyboard, recovery, report and document-focus specs with one worker. The document checks use synthetic loopback servers. They exercise declared SPA routes, document focus, blocked full navigations (including same-URL reloads and form submissions), and permitted hash changes and subresources. Coverage is limited to navigation observed during the journey.
+
+To isolate those checks after `npm ci`:
+
+```sh
+npx playwright install firefox webkit
+npm run test:fixtures -- --project=firefox --project=webkit --workers=1 document-focus.spec.mts
+```
+
+Each engine job prints aggregate counts and, for failures, numeric case indices and assertion lines. The local command above selects only the document checks, so its case indices differ from the full job.
